@@ -67,6 +67,7 @@ export function AgentsModal({ workspaceRoot, onClose }: Props) {
   const [checking, setChecking] = useState(false);
   const [agent, setAgent] = useState<Agent>("claude");
   const [busy, setBusy] = useState(false);
+  const [globalNotes, setGlobalNotes] = useState<boolean | null>(null);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
   const refresh = useCallback(async () => {
@@ -81,6 +82,19 @@ export function AgentsModal({ workspaceRoot, onClose }: Props) {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  useEffect(() => {
+    invoke<boolean>("notes_agents_global_get").then(setGlobalNotes, () => undefined);
+  }, []);
+
+  async function shareGlobalNotes(allowed: boolean) {
+    try {
+      await invoke("notes_agents_global_set", { allowed });
+      setGlobalNotes(allowed);
+    } catch (e) {
+      setMessage({ ok: false, text: String(e) });
+    }
+  }
 
   async function registerClaude() {
     setBusy(true);
@@ -244,6 +258,25 @@ export function AgentsModal({ workspaceRoot, onClose }: Props) {
                 </button>
                 {!workspaceRoot && <span className="agents-hint">Open a workspace first.</span>}
               </div>
+            </li>
+
+            <li>
+              <div className="agents-step-title">
+                <Mark ok={globalNotes === null ? null : true} /> Notes
+              </div>
+              <div className="agents-hint">
+                Agents can read, link and edit this workspace's notes. Secrets are masked and encrypted
+                notes stay closed: only their name and declared relations are visible.
+              </div>
+              <label className="agents-actions agents-hint">
+                <input
+                  type="checkbox"
+                  checked={globalNotes === true}
+                  disabled={globalNotes === null}
+                  onChange={(e) => void shareGlobalNotes(e.target.checked)}
+                />
+                Share global notes too, with agents in any project
+              </label>
             </li>
           </ol>
 

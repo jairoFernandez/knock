@@ -142,3 +142,17 @@ pub async fn notes_remove(scope: String, root: Option<String>, name: String) -> 
     let dir = store_dir(&scope, root.as_deref())?;
     blocking(move || notes::remove(&dir, &name)).await
 }
+
+#[tauri::command]
+pub fn notes_agents_global_get() -> Result<bool, String> {
+    let path = notes::settings_path().map_err(|e| e.to_string())?;
+    Ok(notes::read_settings(&path).agents_global)
+}
+
+#[tauri::command]
+pub fn notes_agents_global_set(allowed: bool) -> Result<(), String> {
+    let path = notes::settings_path().map_err(|e| e.to_string())?;
+    let mut settings = notes::read_settings(&path);
+    settings.agents_global = allowed;
+    notes::write_settings(&path, &settings).map_err(|e| e.to_string())
+}
