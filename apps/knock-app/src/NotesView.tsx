@@ -14,12 +14,15 @@ import {
   type NoteScope,
 } from "./notesModel";
 import { markdownToHtml } from "./notesMarkdown";
+import { EMPTY_INDEX, resolveRef, sameHeading, type NotesIndex } from "./noteRefs";
 
 interface Props {
   /** Open workspace, if any: enables the per-workspace section. */
   workspaceRoot: string | null;
   workspaceName?: string;
   confirm: (opts: ConfirmOptions) => Promise<boolean>;
+  /** Open a workspace file (request or flow) linked from a note. */
+  onOpenFile?: (rel: string) => void;
 }
 
 interface Selection {
@@ -36,8 +39,8 @@ const MIN_PASSPHRASE = 8;
 
 const keyOf = (s: Selection) => `${s.scope}\u0000${s.name}`;
 
-function renderMarkdown(src: string): string {
-  const html = markdownToHtml(src);
+function renderMarkdown(src: string, index: NotesIndex, from: NoteScope): string {
+  const html = markdownToHtml(src, (inner) => resolveRef(index, from, inner).kind);
   // Task checkboxes come out disabled, and disabled inputs get no clicks:
   // enable them so they can be ticked from the preview (see onPreviewClick).
   return DOMPurify.sanitize(html).replace(/<input ([^>]*?)disabled="" ([^>]*?type="checkbox")/g, "<input $1$2");
@@ -54,8 +57,9 @@ const LOCK_ICON = (
   </svg>
 );
 
-export function NotesView({ workspaceRoot, workspaceName, confirm }: Props) {
+export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }: Props) {
   const [lists, setLists] = useState<Record<NoteScope, NoteMeta[]>>({ global: [], workspace: [] });
+  const [index, setIndex] = useState<NotesIndex>(EMPTY_INDEX);
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<Selection | null>(null);
   const [content, setContent] = useState("");
@@ -85,6 +89,7 @@ export function NotesView({ workspaceRoot, workspaceName, confirm }: Props) {
   const editorRef = useRef<HTMLTextAreaElement>(null);
   const previewRef = useRef<HTMLDivElement>(null);
   const conflictRef = useRef<"pending" | "overwrite" | null>(null);
+  const pendingHeading = useRef<{ key: string; heading: string } | null>(null);
   const syncingScroll = useRef(false);
 
   contentRef.current = content;
@@ -123,6 +128,22 @@ export function NotesView({ workspaceRoot, workspaceName, confirm }: Props) {
       setContent("");
     }
   }, [refresh, workspaceRoot]);
+
+  // Any save, rename or removal changes the lists, and with them the index.
+  useEffect(() => {
+    let stale = false;
+    invoke<NotesIndex>("notes_index", { root: workspaceRoot }).then(
+      (i) => {
+        if (!stale) setIndex(i);
+      },
+      (e) => {
+        if (!stale) setError(errText(e));
+      },
+    );
+    return () => {
+      stale = true;
+    };
+  }, [lists, workspaceRoot]);
 
   useEffect(() => {
     const id = window.setInterval(() => setNow(Date.now()), 60_000);
@@ -288,12 +309,22 @@ export function NotesView({ workspaceRoot, workspaceName, confirm }: Props) {
     }
   }
 
-  async function createNote(scope: NoteScope) {
-    const name = uniqueName("Untitled", lists[scope].map((n) => n.name));
+  async function createNote(scope: NoteScope, wanted?: string) {
+    const name = wanted ?? uniqueName("Untitled", lists[scope].map((n) => n.name));
+    const invalid = validateNoteName(name);
+    if (invalid) {
+      setError(invalid);
+      return;
+    }
+    if (scope === "workspace" && !workspaceRoot) {
+      setError("Open a workspace to create workspace notes");
+      return;
+    }
     try {
       const meta = await invoke<NoteMeta>("notes_create", { scope, root: rootArg(scope), name });
       setLists((l) => ({ ...l, [scope]: [meta, ...l[scope]] }));
       await open({ scope, name }, false, "split");
+      if (wanted) return;
       window.setTimeout(() => {
         const input = document.querySelector<HTMLInputElement>(".notes-title-input");
         input?.focus();
@@ -456,7 +487,18 @@ export function NotesView({ workspaceRoot, workspaceName, confirm }: Props) {
     : null;
   const encrypted = selectedMeta?.encrypted ?? false;
 
-  const html = useMemo(() => (layout === "edit" || locked ? "" : renderMarkdown(content)), [content, layout, locked]);
+  const html = useMemo(() => {
+    if (layout === "edit" || locked) return "";
+    return renderMarkdown(content, index, selected?.scope ?? "global");
+  }, [content, layout, locked, index, selected?.scope]);
+
+  useEffect(() => {
+    const pending = pendingHeading.current;
+    if (!pending || loading || !html || !selected) return;
+    if (pending.key === keyOf(selected)) scrollToHeading(pending.heading);
+    pendingHeading.current = null;
+  }, [html, loading, selected]);
+
   const stats = useMemo(() => noteStats(content), [content]);
 
   function onEditorKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
@@ -503,6 +545,45 @@ export function NotesView({ workspaceRoot, workspaceName, confirm }: Props) {
     }
   }
 
+  function scrollToHeading(heading: string) {
+    const found = Array.from(previewRef.current?.querySelectorAll("h1,h2,h3,h4,h5,h6") ?? []).find((h) =>
+      sameHeading(heading, h.textContent ?? ""),
+    );
+    found?.scrollIntoView({ block: "start" });
+  }
+
+  async function followRef(inner: string) {
+    const sel = selectedRef.current;
+    if (!sel) return;
+    const ref = resolveRef(index, sel.scope, inner);
+    switch (ref.kind) {
+      case "self":
+        scrollToHeading(ref.heading);
+        return;
+      case "note":
+        if (ref.scope === sel.scope && ref.name === sel.name) {
+          if (ref.heading) scrollToHeading(ref.heading);
+          return;
+        }
+        pendingHeading.current = ref.heading ? { key: keyOf(ref), heading: ref.heading } : null;
+        await openByName(ref);
+        return;
+      case "request":
+      case "flow":
+        await flush();
+        if (conflictRef.current !== "pending") onOpenFile?.(ref.path);
+        return;
+      case "broken":
+        if (ref.create) await createNote(ref.create.scope, ref.create.name);
+        else setError(`Nothing to open for [[${inner}]]`);
+    }
+  }
+
+  async function openByName(id: Selection) {
+    const meta = lists[id.scope].find((n) => n.name === id.name);
+    if (meta) await open({ scope: id.scope, name: id.name }, meta.encrypted);
+  }
+
   function flashLabel(btn: HTMLElement, text: string) {
     const original = btn.dataset.label ?? btn.textContent ?? "";
     btn.dataset.label = original;
@@ -534,6 +615,12 @@ export function NotesView({ workspaceRoot, workspaceName, confirm }: Props) {
         const revealed = secret.classList.toggle("revealed");
         secretBtn.textContent = revealed ? "Hide" : "Show";
       }
+      return;
+    }
+    const ref = target.closest<HTMLElement>("[data-note-ref]");
+    if (ref) {
+      e.preventDefault();
+      void followRef(ref.dataset.noteRef ?? "");
       return;
     }
     const codeBtn = target.closest<HTMLElement>("[data-code-action]");

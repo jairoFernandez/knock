@@ -8,6 +8,7 @@
 
 import hljs from "highlight.js/lib/common";
 import { Marked, type Tokens } from "marked";
+import { refLabel } from "./noteRefs.js";
 
 const MASK = "••••••••";
 
@@ -74,6 +75,12 @@ function codeBlock({ text, lang }: Tokens.Code): string {
   );
 }
 
+/** Kind of target of a reference; shown as a CSS class. */
+export type RefKindResolver = (inner: string) => string;
+
+// Rendering is synchronous, so the resolver of the call in progress is enough.
+let resolveKind: RefKindResolver = () => "note";
+
 const notesMarked = new Marked(
   { gfm: true },
   {
@@ -95,10 +102,32 @@ const notesMarked = new Marked(
           return inlineSecret(String(token.text ?? ""));
         },
       },
+      {
+        name: "noteRef",
+        level: "inline",
+        start(src: string) {
+          const i = src.search(/!?\[\[/);
+          return i < 0 ? undefined : i;
+        },
+        tokenizer(src: string) {
+          const m = /^!?\[\[([^[\]\n](?:[^[\n]*?))\]\]/.exec(src);
+          if (m && m[1].trim()) return { type: "noteRef", raw: m[0], text: m[1] };
+          return undefined;
+        },
+        renderer(token) {
+          const inner = String(token.text ?? "");
+          const kind = resolveKind(inner).replace(/[^\w-]/g, "");
+          return (
+            `<a href="#" class="note-ref ${kind}" data-note-ref="${escapeHtml(inner)}">` +
+            `${escapeHtml(refLabel(inner))}</a>`
+          );
+        },
+      },
     ],
   },
 );
 
-export function markdownToHtml(src: string): string {
+export function markdownToHtml(src: string, resolve: RefKindResolver = () => "note"): string {
+  resolveKind = resolve;
   return notesMarked.parse(src, { async: false }) as string;
 }

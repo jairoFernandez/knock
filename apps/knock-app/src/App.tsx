@@ -1258,7 +1258,15 @@ export function App() {
 
       {isNotesMode && (
         <div className="panel notes-panel">
-          <NotesView workspaceRoot={workspace.root} workspaceName={workspace.name ?? undefined} confirm={confirm} />
+          <NotesView
+            workspaceRoot={workspace.root}
+            workspaceName={workspace.name ?? undefined}
+            confirm={confirm}
+            onOpenFile={(rel) => {
+              setSelected(rel);
+              setProjectMode("workspace");
+            }}
+          />
         </div>
       )}
 

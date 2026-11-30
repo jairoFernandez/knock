@@ -43,3 +43,18 @@ test("```secret blocks are masked and keep their lines", () => {
   assert.match(html, /PASS=&lt;b&gt;/);
   assert.doesNotMatch(html, /class="hljs/);
 });
+
+test("[[references]] become links, marked when broken", () => {
+  const resolve = (inner) => (inner === "Nope" ? "broken" : "note");
+  const html = markdownToHtml("[[A|see <b>]] ![[B]] [[Nope]] `[[C]]` ||[[D]]||", resolve);
+  assert.match(html, /<a href="#" class="note-ref note" data-note-ref="A\|see &lt;b&gt;">see &lt;b&gt;<\/a>/);
+  assert.match(html, /data-note-ref="B"/);
+  assert.match(html, /class="note-ref broken" data-note-ref="Nope"/);
+  assert.match(html, /<code>\[\[C\]\]<\/code>/);
+  assert.doesNotMatch(html, /data-note-ref="D"/);
+});
+
+test("references work in tables and without a resolver", () => {
+  const html = markdownToHtml("| a |\n|---|\n| [[A\\|x]] |");
+  assert.match(html, /data-note-ref="A\|x">x</);
+});
