@@ -14,6 +14,7 @@ import {
   type NoteScope,
 } from "./notesModel";
 import { markdownToHtml } from "./notesMarkdown";
+import { NoteLinksPanel } from "./NoteLinksPanel";
 import { caretPosition, type CaretPosition } from "./caretPosition";
 import {
   completeRef,
@@ -151,6 +152,7 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
   }, [refresh, workspaceRoot]);
 
   // Any save, rename or removal changes the lists, and with them the index.
+  const [indexToken, setIndexToken] = useState(0);
   useEffect(() => {
     let stale = false;
     invoke<NotesIndex>("notes_index", { root: workspaceRoot }).then(
@@ -164,7 +166,7 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
     return () => {
       stale = true;
     };
-  }, [lists, workspaceRoot]);
+  }, [lists, workspaceRoot, indexToken]);
 
   useEffect(() => {
     const id = window.setInterval(() => setNow(Date.now()), 60_000);
@@ -660,6 +662,18 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
     }
   }
 
+  async function setRelations(relations: string[]) {
+    const sel = selectedRef.current;
+    if (!sel) return;
+    try {
+      await invoke("notes_relations_set", { scope: sel.scope, root: rootArg(sel.scope), name: sel.name, relations });
+      setIndexToken((t) => t + 1);
+    } catch (e) {
+      setError(errText(e));
+      throw e;
+    }
+  }
+
   async function openByName(id: Selection) {
     const meta = lists[id.scope].find((n) => n.name === id.name);
     if (meta) await open({ scope: id.scope, name: id.name }, meta.encrypted);
@@ -979,6 +993,16 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
                 )}
               </div>
             )}
+
+            <NoteLinksPanel
+              index={index}
+              scope={selected.scope}
+              name={selected.name}
+              encrypted={encrypted}
+              onFollow={(inner) => void followRef(inner)}
+              onOpen={(scope, name) => void openByName({ scope, name })}
+              onRelations={setRelations}
+            />
 
             <div className="notes-footer">
               <span className={`notes-save-state ${saveState}`}>{locked ? "Locked" : statusLabel}</span>
