@@ -1,4 +1,5 @@
 /target
+/dist
 Cargo.lock
 .knock/
 *.local.toml
