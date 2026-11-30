@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  applySuggestion,
   backlinksOf,
+  completeRef,
   refContext,
   refLabel,
   refTo,
@@ -86,10 +86,19 @@ test("suggestions insert the shortest text that resolves to the target", () => {
   assert.deepEqual(suggestRefs(index, "workspace", "#in", ["Intro"]).map((x) => x.insert), ["#Intro"]);
 });
 
-test("applying a suggestion closes the brackets once", () => {
-  const ctx = { start: 2, query: "De" };
-  assert.deepEqual(applySuggestion("[[De x", 4, ctx, "Deploy"), { text: "[[Deploy]] x", caret: 10 });
-  assert.equal(applySuggestion("[[De]] x", 4, ctx, "Deploy").text, "[[Deploy]] x");
+test("completing a reference closes it once and replaces its target", () => {
+  const done = (text) => {
+    const caret = text.indexOf("^");
+    const t = text.replace("^", "");
+    const e = completeRef(t, caret, refContext(t, caret), "Deploy");
+    return t.slice(0, e.start) + e.text + t.slice(e.end);
+  };
+  assert.equal(done("[[De^ x"), "[[Deploy]] x");
+  assert.equal(done("[[De^]] x"), "[[Deploy]] x");
+  assert.equal(done("[[De^] x"), "[[Deploy]] x");
+  assert.equal(done("[[De^loy]] x"), "[[Deploy]] x");
+  assert.equal(done("[[De^lo|a b]] x"), "[[Deploy|a b]] x");
+  assert.equal(done("[[De^ y [[B]]"), "[[Deploy]] y [[B]]");
 });
 
 test("backlinks are grouped by note", () => {

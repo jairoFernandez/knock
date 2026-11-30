@@ -14,7 +14,18 @@ import {
   type NoteScope,
 } from "./notesModel";
 import { markdownToHtml } from "./notesMarkdown";
-import { EMPTY_INDEX, resolveRef, sameHeading, type NotesIndex } from "./noteRefs";
+import { caretPosition, type CaretPosition } from "./caretPosition";
+import {
+  completeRef,
+  EMPTY_INDEX,
+  refContext,
+  resolveRef,
+  sameHeading,
+  suggestRefs,
+  type NotesIndex,
+  type RefContext,
+  type RefSuggestion,
+} from "./noteRefs";
 
 interface Props {
   /** Open workspace, if any: enables the per-workspace section. */
@@ -34,6 +45,15 @@ type Layout = "edit" | "split" | "preview";
 type SaveState = "saved" | "dirty" | "saving" | "error";
 type PassDialog = { kind: "encrypt" } | { kind: "change" } | null;
 
+interface Completion {
+  ctx: RefContext;
+  items: RefSuggestion[];
+  active: number;
+  at: CaretPosition;
+}
+
+const COMPLETION_WIDTH = 280;
+const COMPLETION_HEIGHT = 220;
 const AUTOSAVE_MS = 700;
 const MIN_PASSPHRASE = 8;
 
@@ -73,6 +93,7 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
   // so nothing leaks while sharing the screen.
   const [layout, setLayout] = useState<Layout>("preview");
   const [conflict, setConflict] = useState(false);
+  const [completion, setCompletion] = useState<Completion | null>(null);
   const [nameDraft, setNameDraft] = useState("");
   const [passDialog, setPassDialog] = useState<PassDialog>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -501,7 +522,67 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
 
   const stats = useMemo(() => noteStats(content), [content]);
 
+  useEffect(() => setCompletion(null), [selected, layout, locked]);
+
+  function updateCompletion(ta: HTMLTextAreaElement) {
+    const sel = selectedRef.current;
+    const ctx = ta.selectionStart === ta.selectionEnd ? refContext(ta.value, ta.selectionStart) : null;
+    if (!sel || !ctx) {
+      setCompletion(null);
+      return;
+    }
+    const ownHeadings = index.notes.find((n) => n.scope === sel.scope && n.name === sel.name)?.headings;
+    const items = suggestRefs(index, sel.scope, ctx.query, ownHeadings);
+    if (!items.length) {
+      setCompletion(null);
+      return;
+    }
+    const at = caretPosition(ta, ctx.start);
+    setCompletion((c) => ({
+      ctx,
+      items,
+      at,
+      active: c && c.ctx.start === ctx.start && c.ctx.query === ctx.query ? Math.min(c.active, items.length - 1) : 0,
+    }));
+  }
+
+  function acceptCompletion(item: RefSuggestion) {
+    const ta = editorRef.current;
+    if (!ta || !completion) return;
+    const edit = completeRef(ta.value, ta.selectionStart, completion.ctx, item.insert);
+    ta.setRangeText(edit.text, edit.start, edit.end, "end");
+    setContent(ta.value);
+    setCompletion(null);
+    ta.focus();
+  }
+
+  function onCompletionKey(e: React.KeyboardEvent<HTMLTextAreaElement>): boolean {
+    if (!completion || e.nativeEvent.isComposing) return false;
+    const { items, active } = completion;
+    switch (e.key) {
+      case "ArrowDown":
+      case "ArrowUp": {
+        const step = e.key === "ArrowDown" ? 1 : items.length - 1;
+        setCompletion({ ...completion, active: (active + step) % items.length });
+        break;
+      }
+      case "Enter":
+      case "Tab":
+        if (e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return false;
+        acceptCompletion(items[active]);
+        break;
+      case "Escape":
+        setCompletion(null);
+        break;
+      default:
+        return false;
+    }
+    e.preventDefault();
+    return true;
+  }
+
   function onEditorKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
+    if (onCompletionKey(e)) return;
     const ta = e.currentTarget;
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
       e.preventDefault();
@@ -855,6 +936,7 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
             ) : (
               <div className={`notes-body layout-${layout}`}>
                 {layout !== "preview" && (
+                  <div className="notes-editor-wrap">
                   <textarea
                     ref={editorRef}
                     className="notes-editor"
@@ -862,10 +944,29 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
                     disabled={loading}
                     placeholder={"# Title\n\nWrite markdown here…"}
                     spellCheck={false}
-                    onChange={(e) => setContent(e.target.value)}
+                    onChange={(e) => {
+                      setContent(e.target.value);
+                      updateCompletion(e.target);
+                    }}
                     onKeyDown={onEditorKeyDown}
-                    onScroll={(e) => syncScroll(e.currentTarget, previewRef.current)}
+                    onKeyUp={(e) => {
+                      if (/^(Arrow(Left|Right)|Home|End)$/.test(e.key)) updateCompletion(e.currentTarget);
+                    }}
+                    onClick={(e) => updateCompletion(e.currentTarget)}
+                    onBlur={() => setCompletion(null)}
+                    onScroll={(e) => {
+                      setCompletion(null);
+                      syncScroll(e.currentTarget, previewRef.current);
+                    }}
                   />
+                  {completion && (
+                    <CompletionList
+                      completion={completion}
+                      editor={editorRef.current}
+                      onPick={acceptCompletion}
+                    />
+                  )}
+                  </div>
                 )}
                 {layout !== "edit" && (
                   <div
@@ -902,6 +1003,46 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
           }}
         />
       )}
+    </div>
+  );
+}
+
+function CompletionList({
+  completion,
+  editor,
+  onPick,
+}: {
+  completion: Completion;
+  editor: HTMLTextAreaElement | null;
+  onPick: (item: RefSuggestion) => void;
+}) {
+  const { items, active, at } = completion;
+  const width = editor?.clientWidth ?? 0;
+  const height = editor?.clientHeight ?? 0;
+  const below = at.bottom + COMPLETION_HEIGHT <= height || at.top < COMPLETION_HEIGHT;
+  return (
+    <div
+      className="notes-completion"
+      style={{
+        left: Math.max(8, Math.min(at.left, width - COMPLETION_WIDTH - 8)),
+        width: Math.min(COMPLETION_WIDTH, Math.max(0, width - 16)),
+        maxHeight: COMPLETION_HEIGHT,
+        ...(below ? { top: at.bottom + 4 } : { bottom: height - at.top + 4 }),
+      }}
+    >
+      {items.map((item, i) => (
+        <button
+          key={item.insert}
+          className={i === active ? "active" : ""}
+          ref={i === active ? (el) => el?.scrollIntoView({ block: "nearest" }) : undefined}
+          // Keeps the focus (and the caret) in the editor.
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => onPick(item)}
+        >
+          <span className="notes-completion-label">{item.label}</span>
+          <span className="notes-completion-detail">{item.detail}</span>
+        </button>
+      ))}
     </div>
   );
 }

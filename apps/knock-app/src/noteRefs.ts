@@ -206,20 +206,23 @@ export function suggestRefs(
     .map(({ insert, label, detail }) => ({ insert, label, detail }));
 }
 
-/** Replace the reference being typed; closes the brackets if they are open. */
-export function applySuggestion(
-  text: string,
-  caret: number,
-  ctx: RefContext,
-  insert: string,
-): { text: string; caret: number } {
+export interface RefEdit {
+  start: number;
+  end: number;
+  text: string;
+}
+
+/**
+ * Edit that completes the reference at the caret: replaces the rest of its
+ * target when it was already closed, closes it otherwise.
+ */
+export function completeRef(text: string, caret: number, ctx: RefContext, insert: string): RefEdit {
   const after = text.slice(caret);
-  const close = after.startsWith("]]") ? 2 : after.startsWith("]") ? 1 : 0;
-  const done = `${insert}]]`;
-  return {
-    text: text.slice(0, ctx.start) + done + after.slice(close),
-    caret: ctx.start + done.length,
-  };
+  const closed = /^[^[\]|\n]*\]\]/.exec(after);
+  if (closed) return { start: ctx.start, end: caret + closed[0].length, text: `${insert}]]` };
+  const aliased = /^([^[\]|\n]*)\|[^[\]\n]*\]\]/.exec(after);
+  if (aliased) return { start: ctx.start, end: caret + aliased[1].length, text: insert };
+  return { start: ctx.start, end: caret + (after.startsWith("]") ? 1 : 0), text: `${insert}]]` };
 }
 
 export interface Backlink {
