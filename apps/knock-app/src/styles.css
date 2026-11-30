@@ -4230,12 +4230,19 @@ textarea {
   display: flex;
   flex-wrap: wrap;
   align-content: flex-start;
+  /* The panel body is a flex column and this is its only child with its own
+     scroll, which zeroes its automatic minimum size. Without flex-shrink: 0
+     the group list below squashes it to min-height as soon as it overflows,
+     hiding the favorites in a 48px scroller. */
+  flex-shrink: 0;
   gap: 4px;
   padding: 6px;
   border: 1px dashed var(--border);
   border-radius: 3px;
   min-height: 48px;
-  max-height: 200px;
+  /* Follow the window height instead of a fixed cap: the panel scrolls, so
+     the zone only needs a ceiling for when nearly everything is favorited. */
+  max-height: min(60vh, 520px);
   overflow-y: auto;
   background: var(--bg);
 }
