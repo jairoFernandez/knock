@@ -323,6 +323,8 @@ mod tests {
         assert_eq!(shell_kind("pwsh.exe"), ShellKind::Other);
     }
 
+    // Unix paths: the integration is off on Windows.
+    #[cfg(not(windows))]
     #[test]
     fn zsh_points_zdotdir_at_the_shims_and_keeps_args() {
         let dir = Path::new("/c/si");
@@ -336,6 +338,8 @@ mod tests {
         assert_eq!(l.env.len(), 1);
     }
 
+    // Unix paths: the integration is off on Windows.
+    #[cfg(not(windows))]
     #[test]
     fn bash_trades_login_flag_for_init_file() {
         let l = prepare("/bin/bash", s(&["-l"]), Path::new("/c/si"), None);
@@ -348,6 +352,8 @@ mod tests {
         assert!(l.env.is_empty());
     }
 
+    // Unix paths: the integration is off on Windows.
+    #[cfg(not(windows))]
     #[test]
     fn fish_sources_the_shim_after_its_config() {
         let l = prepare("fish", s(&["-l"]), Path::new("/c/it's"), None);
