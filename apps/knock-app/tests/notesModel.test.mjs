@@ -80,3 +80,10 @@ test("listContinuation continues bullets, numbers and tasks", async () => {
   assert.equal(listContinuation("texto"), null);
   assert.equal(listContinuation("-sin espacio"), null);
 });
+
+test("filterNotes matches tags when the query starts with #", () => {
+  const notes = [{ name: "a", t: ["infra/dns"] }, { name: "b", t: [] }, { name: "C# tips", t: [] }];
+  const names = (q) => filterNotes(notes, q, (n) => n.t).map((n) => n.name);
+  assert.deepEqual(names("#infra"), ["a"]);
+  assert.deepEqual(names("c# t"), ["C# tips"]);
+});

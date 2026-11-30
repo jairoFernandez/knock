@@ -34,9 +34,20 @@ export function uniqueName(base: string, existing: readonly string[]): string {
   }
 }
 
-export function filterNotes<T extends { name: string }>(notes: readonly T[], query: string): T[] {
+/** By name, or by tag when the query starts with `#`. */
+export function filterNotes<T extends { name: string }>(
+  notes: readonly T[],
+  query: string,
+  tagsOf: (note: T) => readonly string[] = () => [],
+): T[] {
   const q = query.trim().toLowerCase();
   if (!q) return [...notes];
+  if (q.startsWith("#")) {
+    const tag = q.slice(1);
+    return notes.filter(
+      (n) => n.name.toLowerCase().includes(q) || tagsOf(n).some((t) => t.toLowerCase().startsWith(tag)),
+    );
+  }
   return notes.filter((n) => n.name.toLowerCase().includes(q));
 }
 

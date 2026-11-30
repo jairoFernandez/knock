@@ -56,6 +56,7 @@ interface Completion {
 const COMPLETION_WIDTH = 280;
 const COMPLETION_HEIGHT = 220;
 const AUTOSAVE_MS = 700;
+const DISK_POLL_MS = 3000;
 const MIN_PASSPHRASE = 8;
 
 const keyOf = (s: Selection) => `${s.scope}\u0000${s.name}`;
@@ -65,6 +66,13 @@ function renderMarkdown(src: string, index: NotesIndex, from: NoteScope): string
   // Task checkboxes come out disabled, and disabled inputs get no clicks:
   // enable them so they can be ticked from the preview (see onPreviewClick).
   return DOMPurify.sanitize(html).replace(/<input ([^>]*?)disabled="" ([^>]*?type="checkbox")/g, "<input $1$2");
+}
+
+function sameList(a: readonly NoteMeta[], b: readonly NoteMeta[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every((n, i) => n.name === b[i].name && n.modified === b[i].modified && n.encrypted === b[i].encrypted)
+  );
 }
 
 function errText(e: unknown): string {
@@ -110,6 +118,9 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
   const saveChain = useRef<Promise<void>>(Promise.resolve());
   const editorRef = useRef<HTMLTextAreaElement>(null);
   const previewRef = useRef<HTMLDivElement>(null);
+  const loadingRef = useRef(0);
+  /** The open note is being renamed, removed or re-encrypted. */
+  const busyRef = useRef(false);
   const conflictRef = useRef<"pending" | "overwrite" | null>(null);
   const pendingHeading = useRef<{ key: string; heading: string } | null>(null);
   const syncingScroll = useRef(false);
@@ -131,7 +142,7 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
       }
       try {
         const notes = await invoke<NoteMeta[]>("notes_list", { scope, root: rootArg(scope) });
-        setLists((l) => ({ ...l, [scope]: notes }));
+        setLists((l) => (sameList(l[scope], notes) ? l : { ...l, [scope]: notes }));
       } catch (e) {
         setError(errText(e));
       }
@@ -267,6 +278,7 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
         return;
       }
       setLoading(true);
+      loadingRef.current += 1;
       try {
         const text = await invoke<string>("notes_read", {
           scope: sel.scope,
@@ -281,11 +293,66 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
       } catch (e) {
         setError(errText(e));
       } finally {
+        loadingRef.current -= 1;
         setLoading(false);
       }
     },
     [rootArg],
   );
+
+  /** Bring the open note up to date with the disk, unless it has edits. */
+  const syncOpen = useCallback((): Promise<void> => {
+    const run = async () => {
+      const sel = selectedRef.current;
+      const idle = () =>
+        selectedRef.current === sel &&
+        !lockedRef.current &&
+        !busyRef.current &&
+        loadingRef.current === 0 &&
+        conflictRef.current === null &&
+        contentRef.current === savedRef.current;
+      // Reading an encrypted note is costly, and only this app writes them.
+      if (!sel || !idle() || passes.current.has(keyOf(sel))) return;
+      try {
+        const text = await invoke<string>("notes_read", {
+          scope: sel.scope,
+          root: rootArg(sel.scope),
+          name: sel.name,
+          passphrase: null,
+        });
+        if (!idle() || text === savedRef.current) return;
+        savedRef.current = text;
+        setContent(text);
+      } catch (e) {
+        if (!idle()) return;
+        if (errText(e).includes("not found")) {
+          savedRef.current = "";
+          setSelected(null);
+          setContent("");
+        } else if (errText(e).includes("passphrase required")) {
+          await load(sel, true);
+        }
+      }
+    };
+    // In line with the saves, so it never applies a text older than one.
+    saveChain.current = saveChain.current.then(run, run);
+    return saveChain.current;
+  }, [load, rootArg]);
+
+  useEffect(() => {
+    const sync = () => {
+      if (document.hidden) return;
+      void refresh("global");
+      void refresh("workspace");
+      void syncOpen();
+    };
+    const id = window.setInterval(sync, DISK_POLL_MS);
+    window.addEventListener("focus", sync);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener("focus", sync);
+    };
+  }, [refresh, syncOpen]);
 
   async function open(sel: Selection, encrypted: boolean, initialLayout: Layout = "preview") {
     const cur = selectedRef.current;
@@ -404,6 +471,7 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
     await saveChain.current;
     if (conflictRef.current === "pending") return;
     setSaveState("saving");
+    busyRef.current = true;
     try {
       const meta = await invoke<NoteMeta>("notes_save", {
         scope: sel.scope,
@@ -423,6 +491,8 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
     } catch (e) {
       setSaveState("error");
       setError(errText(e));
+    } finally {
+      busyRef.current = false;
     }
   }
 
@@ -454,6 +524,7 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
       setNameDraft(sel.name);
       return;
     }
+    busyRef.current = true;
     try {
       const meta = await invoke<NoteMeta>("notes_rename", {
         scope: sel.scope,
@@ -478,6 +549,8 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
     } catch (e) {
       setError(errText(e));
       setNameDraft(sel.name);
+    } finally {
+      busyRef.current = false;
     }
   }
 
@@ -492,6 +565,7 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
     if (!ok) return;
     // A save still in flight would recreate the file after it is removed.
     await saveChain.current;
+    busyRef.current = true;
     try {
       await invoke("notes_remove", { scope: sel.scope, root: rootArg(sel.scope), name: sel.name });
       passes.current.delete(keyOf(sel));
@@ -502,6 +576,8 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
       setLists((l) => ({ ...l, [sel.scope]: l[sel.scope].filter((n) => n.name !== sel.name) }));
     } catch (e) {
       setError(errText(e));
+    } finally {
+      busyRef.current = false;
     }
   }
 
@@ -758,7 +834,11 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
   }
 
   function renderSection(scope: NoteScope, title: string) {
-    const notes = filterNotes(lists[scope], query);
+    const notes = filterNotes(
+      lists[scope],
+      query,
+      (n) => index.notes.find((x) => x.scope === scope && x.name === n.name)?.tags ?? [],
+    );
     return (
       <div className="notes-section">
         <div className="notes-section-header">
@@ -801,7 +881,7 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
         <div className="notes-search">
           <input
             className="kube-input"
-            placeholder="Search notes"
+            placeholder="Search notes or #tag"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
