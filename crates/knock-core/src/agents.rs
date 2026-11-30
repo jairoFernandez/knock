@@ -13,7 +13,7 @@ requests, flows and environments stored as TOML and versioned with git.
 
 - MCP: if a `knock` MCP server is connected, use its tools (`knock_list`,
   `knock_run_request`, `knock_run_flow`, `knock_create_request`,
-  `knock_import_curl`, ...). Register it with `claude mcp add knock -- knock mcp`.
+  `knock_import_curl`, `knock_notes_search`, ...). Register it with `claude mcp add knock -- knock mcp`.
 - CLI (always available):
   - `knock list --json` — requests, flows and environments.
   - `knock run requests/<path>.toml --json` — send a request; `--dry-run` resolves without sending; `--fail` exits 1 on 4xx/5xx.
@@ -22,6 +22,7 @@ requests, flows and environments stored as TOML and versioned with git.
   - `knock import curl '<curl command>'` — turn a curl into a request file.
   - `knock env use <name>` / `knock env show` — switch environment.
   - `knock mock serve` — serve the `[mock]` responses as a local API.
+  - `knock note list|read|search|links|write|append|rename` — the user's notes.
 
 Output is redacted: tokens, passwords, cookies and values that only exist in
 `environments/*.local.toml` show as `[redacted:<name>]`. Do not try to read or
@@ -37,7 +38,7 @@ requests/<folder>/<x>.toml one request per file; folder ≈ collection/host
 flows/<name>.toml          ordered steps with expectations and captures
 fragments/<name>.toml      reusable headers/query, pulled in with use = [...]
 environments/<env>.toml    shared vars; <env>.local.toml (gitignored) replaces it locally
-.knock/                    local state (active env, run history) — never commit
+.knock/                    local state (active env, run history, notes) — never commit
 ```
 
 ## Request file
@@ -82,6 +83,20 @@ request = "users/get"
 [steps.expect]
 status = 200
 ```
+
+## Notes
+
+Markdown notes kept by the user, per workspace and global (global ones only if
+the user allows it). Use the tools, not the files under `.knock/notes`: they
+mask secrets and refuse edits that would lose one.
+
+- `[[Note]]`, `[[Note#Heading]]`, `[[Note|alias]]` link notes; `[[global:Note]]`
+  and `[[workspace:Note]]` force a scope; `![[Note]]` embeds one.
+- `[[request:users/create]]` and `[[flow:signup]]` link to workspace files.
+- `||value||` and ```` ```secret ```` blocks are secrets, shown as
+  `[redacted:secret-N]`. Keep those placeholders when rewriting a note.
+- Encrypted notes cannot be read or changed; they only have declared relations
+  (`knock note relate`).
 
 ## Verifying your changes
 

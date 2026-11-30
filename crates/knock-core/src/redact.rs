@@ -129,6 +129,21 @@ impl Redactor {
         }
     }
 
+    /// Adds the secrets of `other` to this redactor.
+    pub fn extend(&mut self, other: Redactor) {
+        for (value, label) in other.secrets {
+            self.add(&label, &value);
+        }
+    }
+
+    /// Byte ranges of `s` that hold a secret; they may overlap.
+    pub fn ranges(&self, s: &str) -> Vec<std::ops::Range<usize>> {
+        self.secrets
+            .iter()
+            .flat_map(|(value, _)| s.match_indices(value.as_str()).map(|(i, m)| i..i + m.len()))
+            .collect()
+    }
+
     pub fn str(&self, s: &str) -> String {
         if !self.enabled {
             return s.to_string();

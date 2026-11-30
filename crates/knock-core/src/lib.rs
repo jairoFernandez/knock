@@ -8,6 +8,7 @@ pub mod fmt;
 pub mod history;
 pub mod kubeconfigs;
 pub mod model;
+pub mod note_agent;
 pub mod note_graph;
 pub mod note_refs;
 pub mod notes;

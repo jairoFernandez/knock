@@ -5,6 +5,7 @@ use knock_core::{author, init_at, Workspace};
 use std::path::PathBuf;
 
 mod mcp;
+mod note;
 mod ops;
 
 use knock_mock_adapter as mock_adapter;
@@ -102,6 +103,11 @@ enum Cmd {
         /// Workspace root (defaults to discovering from the current dir)
         #[arg(long)]
         workspace: Option<PathBuf>,
+    },
+    /// Read, write and link markdown notes
+    Note {
+        #[command(subcommand)]
+        action: note::NoteCmd,
     },
     /// Manage the active environment
     Env {
@@ -385,6 +391,7 @@ async fn main() -> Result<()> {
         Cmd::Agents { action } => match action {
             AgentsCmd::Init { force } => agents_init(force),
         },
+        Cmd::Note { action } => note::run(action),
         Cmd::Mcp { workspace } => mcp::serve(workspace).await,
         Cmd::Env { action } => match action {
             EnvCmd::Use { name } => env_use(&name),
