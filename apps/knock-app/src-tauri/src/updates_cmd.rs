@@ -116,7 +116,10 @@ pub async fn download_app_update(
         let done = total.map(|t| downloaded >= t).unwrap_or(false);
         if done || last.elapsed() >= Duration::from_millis(100) {
             last = Instant::now();
-            let _ = app.emit(DOWNLOAD_PROGRESS_EVENT, DownloadProgress { downloaded, total });
+            let _ = app.emit(
+                DOWNLOAD_PROGRESS_EVENT,
+                DownloadProgress { downloaded, total },
+            );
         }
     })
     .await

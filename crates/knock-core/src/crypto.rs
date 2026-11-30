@@ -110,7 +110,10 @@ pub fn open(
 
     let aad = aad(magic, version, aad_extra);
     cipher
-        .decrypt(Nonce::from_slice(nonce_bytes), Payload { msg: ct, aad: &aad })
+        .decrypt(
+            Nonce::from_slice(nonce_bytes),
+            Payload { msg: ct, aad: &aad },
+        )
         .map_err(|_| CryptoError::Decrypt)
 }
 
@@ -155,8 +158,17 @@ mod tests {
     #[test]
     fn wrong_passphrase_or_context_fails() {
         let blob = seal(b"TEST", 1, b"ctx", b"hola", "pw").unwrap();
-        assert!(matches!(open(b"TEST", 1, b"ctx", &blob, "nope"), Err(CryptoError::Decrypt)));
-        assert!(matches!(open(b"TEST", 1, b"other", &blob, "pw"), Err(CryptoError::Decrypt)));
-        assert!(matches!(open(b"XXXX", 1, b"ctx", &blob, "pw"), Err(CryptoError::BadFormat(_))));
+        assert!(matches!(
+            open(b"TEST", 1, b"ctx", &blob, "nope"),
+            Err(CryptoError::Decrypt)
+        ));
+        assert!(matches!(
+            open(b"TEST", 1, b"other", &blob, "pw"),
+            Err(CryptoError::Decrypt)
+        ));
+        assert!(matches!(
+            open(b"XXXX", 1, b"ctx", &blob, "pw"),
+            Err(CryptoError::BadFormat(_))
+        ));
     }
 }

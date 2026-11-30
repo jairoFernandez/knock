@@ -271,8 +271,8 @@ where
     if let Some(parent) = dest.parent() {
         std::fs::create_dir_all(parent).ok();
     }
-    let mut file = std::fs::File::create(dest)
-        .with_context(|| format!("create {}", dest.display()))?;
+    let mut file =
+        std::fs::File::create(dest).with_context(|| format!("create {}", dest.display()))?;
     let mut downloaded = 0u64;
     on_progress(0, total);
     while let Some(chunk) = resp.chunk().await.context("read body")? {

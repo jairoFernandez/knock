@@ -1,8 +1,8 @@
 use crate::crypto::{self, CryptoError};
 use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine;
-use serde::{Deserialize, Serialize};
 use rand::RngCore;
+use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -241,11 +241,23 @@ pub fn add(
 }
 
 fn encrypt_blob(name: &str, plaintext: &[u8], passphrase: &str) -> Result<Vec<u8>, KubeError> {
-    Ok(crypto::seal(MAGIC, VERSION, name.as_bytes(), plaintext, passphrase)?)
+    Ok(crypto::seal(
+        MAGIC,
+        VERSION,
+        name.as_bytes(),
+        plaintext,
+        passphrase,
+    )?)
 }
 
 fn decrypt_blob(name: &str, raw: &[u8], passphrase: &str) -> Result<Vec<u8>, KubeError> {
-    Ok(crypto::open(MAGIC, VERSION, name.as_bytes(), raw, passphrase)?)
+    Ok(crypto::open(
+        MAGIC,
+        VERSION,
+        name.as_bytes(),
+        raw,
+        passphrase,
+    )?)
 }
 
 fn collect_entries(

@@ -234,7 +234,12 @@ pub fn prepare(program: &str, args: Vec<String>, dir: &Path, user_zdotdir: Optio
                 .filter(|a| a != "-l" && a != "--login")
                 .collect();
             out.push("--init-file".to_string());
-            out.push(dir.join("bash").join("knock.bash").to_string_lossy().to_string());
+            out.push(
+                dir.join("bash")
+                    .join("knock.bash")
+                    .to_string_lossy()
+                    .to_string(),
+            );
             let env = if login {
                 vec![("KNOCK_BASH_LOGIN".to_string(), "1".to_string())]
             } else {
@@ -247,7 +252,10 @@ pub fn prepare(program: &str, args: Vec<String>, dir: &Path, user_zdotdir: Optio
             let file = dir.join("fish").join("knock.fish");
             out.push("--init-command".to_string());
             out.push(format!("source {}", fish_quote(&file.to_string_lossy())));
-            Launch { args: out, env: vec![] }
+            Launch {
+                args: out,
+                env: vec![],
+            }
         }
         ShellKind::Other => Launch { args, env: vec![] },
     }
@@ -321,7 +329,9 @@ mod tests {
         let l = prepare("/bin/zsh", s(&["-l"]), dir, Some("/home/u/.config/zsh"));
         assert_eq!(l.args, s(&["-l"]));
         assert!(l.env.contains(&("ZDOTDIR".into(), "/c/si/zsh".into())));
-        assert!(l.env.contains(&("KNOCK_USER_ZDOTDIR".into(), "/home/u/.config/zsh".into())));
+        assert!(l
+            .env
+            .contains(&("KNOCK_USER_ZDOTDIR".into(), "/home/u/.config/zsh".into())));
         let l = prepare("zsh", s(&["-l"]), dir, None);
         assert_eq!(l.env.len(), 1);
     }
@@ -330,7 +340,10 @@ mod tests {
     fn bash_trades_login_flag_for_init_file() {
         let l = prepare("/bin/bash", s(&["-l"]), Path::new("/c/si"), None);
         assert_eq!(l.args, s(&["--init-file", "/c/si/bash/knock.bash"]));
-        assert_eq!(l.env, vec![("KNOCK_BASH_LOGIN".to_string(), "1".to_string())]);
+        assert_eq!(
+            l.env,
+            vec![("KNOCK_BASH_LOGIN".to_string(), "1".to_string())]
+        );
         let l = prepare("bash", vec![], Path::new("/c/si"), None);
         assert!(l.env.is_empty());
     }
@@ -346,7 +359,13 @@ mod tests {
     #[test]
     fn other_shells_are_untouched() {
         let l = prepare("/bin/sh", s(&["-i"]), Path::new("/x"), None);
-        assert_eq!(l, Launch { args: s(&["-i"]), env: vec![] });
+        assert_eq!(
+            l,
+            Launch {
+                args: s(&["-i"]),
+                env: vec![]
+            }
+        );
     }
 
     #[test]
@@ -371,10 +390,16 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("knock-si-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         install(&dir).unwrap();
-        assert_eq!(std::fs::read_to_string(dir.join("zsh/.zshrc")).unwrap(), ZSHRC);
+        assert_eq!(
+            std::fs::read_to_string(dir.join("zsh/.zshrc")).unwrap(),
+            ZSHRC
+        );
         std::fs::write(dir.join("bash/knock.bash"), "stale").unwrap();
         install(&dir).unwrap();
-        assert_eq!(std::fs::read_to_string(dir.join("bash/knock.bash")).unwrap(), BASH_RC);
+        assert_eq!(
+            std::fs::read_to_string(dir.join("bash/knock.bash")).unwrap(),
+            BASH_RC
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
