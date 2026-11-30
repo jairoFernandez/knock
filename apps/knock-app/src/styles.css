@@ -4469,6 +4469,10 @@ textarea {
 .statusbar-item.update.available[disabled] {
   cursor: progress;
   opacity: 0.7;
+  /* Keep the pill from resizing on every percentage tick. */
+  font-variant-numeric: tabular-nums;
+  min-width: 104px;
+  text-align: left;
 }
 .statusbar-item.update.error {
   background: #b04040;

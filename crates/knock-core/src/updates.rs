@@ -245,11 +245,21 @@ pub fn find_sha_asset<'a>(release: &'a ReleaseInfo, asset_name: &str) -> Option<
 }
 
 pub async fn download_to(url: &str, dest: &Path) -> Result<()> {
+    download_to_with_progress(url, dest, |_, _| {}).await
+}
+
+/// Stream `url` into `dest`, reporting `(downloaded, total)` as bytes arrive.
+/// `total` is `None` when the server sends no `Content-Length`.
+pub async fn download_to_with_progress<F>(url: &str, dest: &Path, mut on_progress: F) -> Result<()>
+where
+    F: FnMut(u64, Option<u64>),
+{
+    use std::io::Write;
     let client = reqwest::Client::builder()
         .user_agent(USER_AGENT)
-        .timeout(Duration::from_secs(300))
+        .timeout(Duration::from_secs(600))
         .build()?;
-    let resp = client
+    let mut resp = client
         .get(url)
         .send()
         .await
@@ -257,11 +267,20 @@ pub async fn download_to(url: &str, dest: &Path) -> Result<()> {
     if !resp.status().is_success() {
         bail!("download failed: {}", resp.status());
     }
-    let bytes = resp.bytes().await.context("read body")?;
+    let total = resp.content_length();
     if let Some(parent) = dest.parent() {
         std::fs::create_dir_all(parent).ok();
     }
-    std::fs::write(dest, &bytes).context("write asset")?;
+    let mut file = std::fs::File::create(dest)
+        .with_context(|| format!("create {}", dest.display()))?;
+    let mut downloaded = 0u64;
+    on_progress(0, total);
+    while let Some(chunk) = resp.chunk().await.context("read body")? {
+        file.write_all(&chunk).context("write asset")?;
+        downloaded += chunk.len() as u64;
+        on_progress(downloaded, total);
+    }
+    file.flush().context("flush asset")?;
     Ok(())
 }
 

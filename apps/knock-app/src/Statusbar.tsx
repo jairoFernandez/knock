@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { AboutModal } from "./AboutModal";
 import { AgentsModal } from "./AgentsModal";
+import { ConfirmDialog } from "./ConfirmDialog";
 
 interface Props {
   workspaceRoot?: string | null;
@@ -71,10 +73,44 @@ interface UpdateStatus {
   body: string;
 }
 
+type UpdatePhase =
+  | "idle"
+  | "downloading"
+  | "installing"
+  | "installed"
+  | "handoff"
+  | "error";
+
+interface DownloadedAsset {
+  path: string;
+  name: string;
+  kind: string;
+}
+
+interface AppliedUpdate {
+  installedTo: string;
+  needsRestart: boolean;
+  handedOff: boolean;
+}
+
+interface DownloadProgress {
+  downloaded: number;
+  total: number | null;
+}
+
+const DOWNLOAD_PROGRESS_EVENT = "update://download-progress";
+
 function UpdateBadge() {
   const [status, setStatus] = useState<UpdateStatus | null>(null);
-  const [phase, setPhase] = useState<"idle" | "checking" | "downloading" | "installing" | "done" | "error">("idle");
+  const [phase, setPhase] = useState<UpdatePhase>("idle");
+  const [percent, setPercent] = useState<number | null>(null);
+  const [installedTo, setInstalledTo] = useState<string | null>(null);
+  const [askRestart, setAskRestart] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [failedStage, setFailedStage] = useState<"download" | "install" | null>(
+    null,
+  );
+  const running = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -95,21 +131,78 @@ function UpdateBadge() {
   }, []);
 
   async function runUpdate() {
-    if (!status?.newer) return;
+    if (!status?.newer || running.current) return;
+    running.current = true;
     setError(null);
-    setPhase("installing");
+    setFailedStage(null);
+    setPercent(0);
+    setPhase("downloading");
+    let unlisten: UnlistenFn | undefined;
+    let stage: "download" | "install" = "download";
     try {
-      await invoke("run_app_installer", { target: "app" });
-      setPhase("done");
+      unlisten = await listen<DownloadProgress>(DOWNLOAD_PROGRESS_EVENT, (ev) => {
+        const { downloaded, total } = ev.payload;
+        setPercent(
+          total && total > 0
+            ? Math.min(100, Math.round((downloaded / total) * 100))
+            : null,
+        );
+      });
+      const asset = await invoke<DownloadedAsset>("download_app_update", {});
+      stage = "install";
+      setPhase("installing");
+      const applied = await invoke<AppliedUpdate>("apply_app_update", { asset });
+      if (applied.handedOff) {
+        setPhase("handoff");
+        return;
+      }
+      setInstalledTo(applied.installedTo);
+      setPhase("installed");
+      setAskRestart(true);
     } catch (e) {
       console.error("update failed", e);
+      setError(String(e));
+      setFailedStage(stage);
+      setPhase("error");
+    } finally {
+      unlisten?.();
+      running.current = false;
+    }
+  }
+
+  // Last resort when the in-app install cannot write the bundle: the same
+  // curl | bash script the website documents, in a real terminal.
+  async function runInstallerFallback() {
+    if (running.current) return;
+    running.current = true;
+    try {
+      await invoke("run_app_installer", { target: "app" });
+      setError(null);
+      setFailedStage(null);
+      setPhase("handoff");
+    } catch (e) {
+      console.error("run_app_installer failed", e);
+      setError(String(e));
+      setFailedStage("install");
+      setPhase("error");
+    } finally {
+      running.current = false;
+    }
+  }
+
+  async function restartNow() {
+    setAskRestart(false);
+    try {
+      await invoke("relaunch_app", { path: installedTo });
+    } catch (e) {
+      console.error("relaunch_app failed", e);
       setError(String(e));
       setPhase("error");
     }
   }
 
   if (!status) return null;
-  if (!status.newer) {
+  if (!status.newer && phase === "idle") {
     return (
       <span
         className="statusbar-item update up-to-date"
@@ -120,31 +213,76 @@ function UpdateBadge() {
     );
   }
 
-  const label =
-    phase === "installing"
-      ? "installer launched…"
-      : phase === "done"
-        ? "installer running — restart when done"
-        : phase === "error"
-          ? "update failed"
-          : `${status.latest} available`;
-  const title =
-    phase === "error" && error
-      ? `Update failed: ${error}`
-      : phase === "done"
-        ? "Installer running in Terminal. Approve any prompts (sudo + Gatekeeper xattr). Restart this app when finished."
-        : `Update from ${status.current} to ${status.latest}. Click to run the installer (curl | bash) in Terminal.`;
-  const busy = phase === "installing";
+  const busy = phase === "downloading" || phase === "installing";
+  const label = (() => {
+    switch (phase) {
+      case "downloading":
+        return percent === null
+          ? "downloading…"
+          : `downloading ${percent}%`;
+      case "installing":
+        return "installing…";
+      case "installed":
+        return "restart to finish";
+      case "handoff":
+        return "installer opened";
+      case "error":
+        return failedStage === "install"
+          ? "install failed — open installer"
+          : "update failed — retry";
+      default:
+        return `${status.latest} available`;
+    }
+  })();
+  const title = (() => {
+    switch (phase) {
+      case "downloading":
+      case "installing":
+        return `Installing knock ${status.latest}. Keep the app open.`;
+      case "installed":
+        return `knock ${status.latest} is installed${installedTo ? ` at ${installedTo}` : ""}. Click to restart.`;
+      case "handoff":
+        return "The system installer is open — finish there, then restart this app.";
+      case "error":
+        return failedStage === "install"
+          ? `Could not install the update here: ${error ?? "unknown error"}\nClick to run the install script in a terminal instead.`
+          : `Update failed: ${error ?? "unknown error"}\nClick to try again.`;
+      default:
+        return `Update from ${status.current} to ${status.latest}. Click to download and install it.`;
+    }
+  })();
+  const onClick = (() => {
+    if (busy) return undefined;
+    if (phase === "installed") return () => setAskRestart(true);
+    if (phase === "handoff") return undefined;
+    if (phase === "error") {
+      return failedStage === "install" ? runInstallerFallback : runUpdate;
+    }
+    return runUpdate;
+  })();
 
   return (
-    <button
-      className={`statusbar-item update available${phase === "error" ? " error" : ""}${phase === "done" ? " done" : ""}`}
-      onClick={busy || phase === "done" ? undefined : runUpdate}
-      disabled={busy}
-      title={title}
-    >
-      ⬆ {label}
-    </button>
+    <>
+      <button
+        className={`statusbar-item update available${phase === "error" ? " error" : ""}${phase === "installed" || phase === "handoff" ? " done" : ""}`}
+        onClick={onClick}
+        disabled={busy}
+        title={title}
+      >
+        ⬆ {label}
+      </button>
+      {askRestart && (
+        <ConfirmDialog
+          title="Update installed"
+          message={`knock ${status.latest} is ready${installedTo ? ` at ${installedTo}` : ""}. Restart now to use it?`}
+          confirmLabel="Restart now"
+          cancelLabel="Later"
+          danger={false}
+          onConfirm={restartNow}
+          onCancel={() => setAskRestart(false)}
+        />
+      )}
+    </>
   );
 }
 
