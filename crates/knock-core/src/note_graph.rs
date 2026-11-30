@@ -129,6 +129,24 @@ pub fn parse_relation(relation: &str) -> Result<NoteRef, NoteError> {
     }
 }
 
+/// Replace the relations declared for an encrypted note.
+pub fn set_relations(dir: &Path, name: &str, relations: &[String]) -> Result<(), NoteError> {
+    let mut list: Vec<String> = Vec::new();
+    for r in relations {
+        parse_relation(r)?;
+        if !list.contains(r) {
+            list.push(r.clone());
+        }
+    }
+    let mut all = notes::relations(dir)?;
+    if list.is_empty() {
+        all.remove(name);
+    } else {
+        all.insert(name.to_string(), list);
+    }
+    notes::write_relations(dir, &all)
+}
+
 impl Graph {
     /// `view` turns the raw text of a plain note into what gets indexed.
     pub fn load(stores: &Stores, view: impl Fn(String) -> String) -> Result<Self, NoteError> {

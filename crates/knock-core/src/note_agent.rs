@@ -458,19 +458,10 @@ impl Vault {
             e.id.clone()
         };
         let dir = self.dir(id.scope)?;
-        let mut all = notes::relations(&dir)?;
-        let list = all.entry(id.name.clone()).or_default();
+        let mut list = notes::relations(&dir)?.remove(&id.name).unwrap_or_default();
         list.retain(|r| !remove.contains(r));
-        for r in add {
-            note_graph::parse_relation(r)?;
-            if !list.contains(r) {
-                list.push(r.clone());
-            }
-        }
-        if list.is_empty() {
-            all.remove(&id.name);
-        }
-        notes::write_relations(&dir, &all)?;
+        list.extend(add.iter().cloned());
+        note_graph::set_relations(&dir, &id.name, &list)?;
         self.links(&id.name, Some(id.scope))
     }
 }

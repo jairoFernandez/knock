@@ -1,7 +1,9 @@
-use knock_core::note_graph::{self, Stores};
+use knock_core::catalog;
+use knock_core::note_graph::{self, Graph, Link, Stores};
 use knock_core::notes::{self, NoteMeta, Scope};
 use knock_core::Workspace;
 use serde::Serialize;
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 #[derive(Serialize)]
@@ -141,6 +143,89 @@ pub async fn notes_rename(
 pub async fn notes_remove(scope: String, root: Option<String>, name: String) -> Result<(), String> {
     let dir = store_dir(&scope, root.as_deref())?;
     blocking(move || notes::remove(&dir, &name)).await
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IndexedNote {
+    pub scope: Scope,
+    pub name: String,
+    pub encrypted: bool,
+    pub tags: Vec<String>,
+    pub headings: Vec<String>,
+    pub links: Vec<Link>,
+    /// Declared relations; only encrypted notes have them.
+    pub relations: Vec<String>,
+}
+
+#[derive(Serialize)]
+pub struct NotesIndex {
+    pub notes: Vec<IndexedNote>,
+    pub requests: Vec<String>,
+    pub flows: Vec<String>,
+}
+
+/// Everything notes can reference and how they reference each other.
+#[tauri::command]
+pub async fn notes_index(root: Option<String>) -> Result<NotesIndex, String> {
+    let stores = stores(root.as_deref())?;
+    blocking(move || {
+        let graph = Graph::load(&stores, |t| t)?;
+        let mut relations = BTreeMap::new();
+        for scope in [Scope::Workspace, Scope::Global] {
+            if let Some(dir) = stores.dir(scope) {
+                relations.insert(scope, notes::relations(&dir)?);
+            }
+        }
+        let indexed = graph
+            .entries()
+            .iter()
+            .map(|e| IndexedNote {
+                scope: e.id.scope,
+                name: e.id.name.clone(),
+                encrypted: e.meta.encrypted,
+                tags: e.tags.clone(),
+                headings: e.headings.clone(),
+                links: graph.links(e),
+                relations: if e.meta.encrypted {
+                    relations
+                        .get_mut(&e.id.scope)
+                        .and_then(|r| r.remove(&e.id.name))
+                        .unwrap_or_default()
+                } else {
+                    Vec::new()
+                },
+            })
+            .collect();
+        let (requests, flows) = match &stores.workspace {
+            Some(ws) => {
+                let c = catalog::catalog(ws);
+                (
+                    c.requests.into_iter().map(|r| r.path).collect(),
+                    c.flows.into_iter().map(|f| f.path).collect(),
+                )
+            }
+            None => (Vec::new(), Vec::new()),
+        };
+        Ok(NotesIndex {
+            notes: indexed,
+            requests,
+            flows,
+        })
+    })
+    .await
+}
+
+/// Stored in clear, next to the note: see `notes::relations`.
+#[tauri::command]
+pub async fn notes_relations_set(
+    scope: String,
+    root: Option<String>,
+    name: String,
+    relations: Vec<String>,
+) -> Result<(), String> {
+    let dir = store_dir(&scope, root.as_deref())?;
+    blocking(move || note_graph::set_relations(&dir, &name, &relations)).await
 }
 
 #[tauri::command]
