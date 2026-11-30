@@ -2,11 +2,13 @@
 
 use anyhow::{anyhow, Result};
 use clap::Subcommand;
-use knock_core::note_agent::Vault;
+use knock_core::note_agent::{Memory, Vault};
+use knock_core::note_history::{self, Author};
 use knock_core::notes::{self, Scope};
 use knock_core::Workspace;
 use serde::Serialize;
 use std::io::{IsTerminal, Read};
+use std::path::PathBuf;
 
 #[derive(Subcommand)]
 pub enum NoteCmd {
@@ -39,6 +41,52 @@ pub enum NoteCmd {
         /// Machine-readable output
         #[arg(long)]
         json: bool,
+    },
+    /// Find notes about a topic, the most relevant first
+    Recall {
+        query: String,
+        #[arg(long)]
+        scope: Option<String>,
+        #[arg(long, default_value_t = 8)]
+        limit: usize,
+        /// Machine-readable output
+        #[arg(long)]
+        json: bool,
+    },
+    /// Save something learned, read from stdin (global by default)
+    Remember {
+        title: String,
+        #[arg(long)]
+        scope: Option<String>,
+        #[arg(long)]
+        tag: Vec<String>,
+        /// Related note
+        #[arg(long)]
+        link: Vec<String>,
+        /// Extend this existing note
+        #[arg(long)]
+        into: Option<String>,
+        /// Create a note even if there are similar ones
+        #[arg(long)]
+        new: bool,
+    },
+    /// List agent changes waiting for your review
+    Inbox {
+        /// Machine-readable output
+        #[arg(long)]
+        json: bool,
+    },
+    /// Accept the agent changes of a note
+    Approve {
+        name: String,
+        #[arg(long)]
+        scope: Option<String>,
+    },
+    /// Undo the agent changes of a note that you have not approved
+    Discard {
+        name: String,
+        #[arg(long)]
+        scope: Option<String>,
     },
     /// Show a note's links and backlinks, or every broken link
     Links {
@@ -98,9 +146,61 @@ pub enum AccessCmd {
     Global { state: Option<String> },
 }
 
+fn workspace() -> Result<Option<Workspace>> {
+    Ok(Workspace::discover(&std::env::current_dir()?).ok())
+}
+
+/// What the author of a note was working on: workspace, or current folder.
+pub fn project(ws: Option<&Workspace>) -> Option<String> {
+    let folder = match ws {
+        Some(w) => w.root.clone(),
+        None => std::env::current_dir().ok()?,
+    };
+    ws.and_then(|w| w.config.name.clone())
+        .or_else(|| Some(folder.file_name()?.to_string_lossy().into_owned()))
+}
+
 fn vault() -> Result<Vault> {
-    let ws = Workspace::discover(&std::env::current_dir()?).ok();
-    Ok(Vault::open(ws)?)
+    let ws = workspace()?;
+    let project = project(ws.as_ref());
+    let vault = Vault::open(ws)?;
+    // Typed by the user in a terminal: nothing to review.
+    if std::io::stdout().is_terminal() {
+        return Ok(vault);
+    }
+    Ok(vault.with_author(Author {
+        agent: "knock-cli".into(),
+        project,
+    }))
+}
+
+/// Directory, name and last pending change of a note, for the user to review.
+fn review(name: &str, scope: Option<String>) -> Result<(PathBuf, u64)> {
+    if !std::io::stdin().is_terminal() {
+        return Err(anyhow!("run this yourself in an interactive terminal"));
+    }
+    let scope = scope_opt(scope)?;
+    for (s, dir) in stores()? {
+        if scope.is_some_and(|x| x != s) {
+            continue;
+        }
+        if let Some(p) = note_history::pending(&dir, name)? {
+            return Ok((dir, p.upto));
+        }
+    }
+    Err(anyhow!("\"{name}\" has nothing to review"))
+}
+
+fn stores() -> Result<Vec<(Scope, PathBuf)>> {
+    let mut out = Vec::new();
+    if let Some(ws) = workspace()? {
+        out.push((Scope::Workspace, notes::workspace_dir(&ws.root)));
+    }
+    let shared = notes::read_settings(&notes::settings_path()?).agents_global;
+    if shared || std::io::stdin().is_terminal() {
+        out.push((Scope::Global, notes::global_dir()?));
+    }
+    Ok(out)
 }
 
 fn scope_opt(s: Option<String>) -> Result<Option<Scope>> {
@@ -162,6 +262,81 @@ pub fn run(cmd: NoteCmd) -> Result<()> {
                     println!("  {m}");
                 }
             }
+        }
+        NoteCmd::Recall {
+            query,
+            scope,
+            limit,
+            json,
+        } => {
+            let found = vault()?.recall(&query, scope_opt(scope)?, limit)?;
+            if json {
+                return print_json(&found);
+            }
+            for r in found {
+                let mark = if r.unreviewed { "  [unreviewed]" } else { "" };
+                println!("{}{mark}", label(r.scope, &r.name));
+                for l in r.excerpt.lines() {
+                    println!("  {l}");
+                }
+            }
+        }
+        NoteCmd::Remember {
+            title,
+            scope,
+            tag,
+            link,
+            into,
+            new,
+        } => {
+            let r = vault()?.remember(&Memory {
+                title,
+                content: stdin_text()?,
+                scope: scope_opt(scope)?,
+                tags: tag,
+                links: link,
+                into,
+                new,
+            })?;
+            print_json(&r)?;
+        }
+        NoteCmd::Inbox { json } => {
+            let mut items = Vec::new();
+            for (scope, dir) in stores()? {
+                for n in notes::list(&dir)?.into_iter().filter(|n| !n.encrypted) {
+                    if let Some(p) = note_history::pending(&dir, &n.name)? {
+                        items.push((scope, n.name, p));
+                    }
+                }
+            }
+            if json {
+                let list: Vec<_> = items
+                    .iter()
+                    .map(|(s, n, p)| serde_json::json!({ "scope": s, "name": n, "pending": p }))
+                    .collect();
+                return print_json(&list);
+            }
+            for (scope, name, p) in items {
+                let agents: Vec<&str> = p.by.iter().map(|a| a.agent.as_str()).collect();
+                let what = if p.created { "new" } else { "changed" };
+                println!("{}  {what} by {}", label(scope, &name), agents.join(", "));
+            }
+        }
+        NoteCmd::Approve { name, scope } => {
+            let (dir, upto) = review(&name, scope)?;
+            note_history::approve(&dir, &name, upto)?;
+            println!("approved {name}");
+        }
+        NoteCmd::Discard { name, scope } => {
+            let (dir, upto) = review(&name, scope)?;
+            let current = notes::read(&dir, &name, None)?;
+            if note_history::edited_since(&dir, &name)? {
+                return Err(anyhow!(
+                    "you edited \"{name}\" after the agent: review it in the app"
+                ));
+            }
+            note_history::discard(&dir, &name, upto, &current)?;
+            println!("discarded the agent changes of {name}");
         }
         NoteCmd::Links { name, scope, json } => {
             let v = vault()?;

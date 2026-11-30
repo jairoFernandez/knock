@@ -7,6 +7,7 @@
 //! clear, so they work while it is locked.
 
 use crate::crypto::{self, CryptoError};
+use crate::note_history;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs;
@@ -45,7 +46,7 @@ pub enum NoteError {
     NoHome,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[serde(rename_all = "lowercase")]
 pub enum Scope {
     Workspace,
@@ -244,6 +245,8 @@ pub fn create(dir: &Path, name: &str) -> Result<NoteMeta, NoteError> {
     if exists(dir, name) {
         return Err(NoteError::AlreadyExists(name.to_string()));
     }
+    // Left by a note removed from outside knock.
+    note_history::purge(dir, name)?;
     let path = plain_path(dir, name);
     crypto::write_private_atomic(&path, b"")?;
     meta_of(&path, name.to_string(), false)
@@ -273,6 +276,9 @@ pub fn save(
     crypto::write_private_atomic(&path, &data)?;
     if other.is_file() {
         fs::remove_file(&other)?;
+    }
+    if passphrase.is_some() {
+        note_history::purge(dir, name)?;
     }
     meta_of(&path, name.to_string(), passphrase.is_some())
 }
@@ -349,12 +355,14 @@ pub fn rename(dir: &Path, from: &str, to: &str) -> Result<NoteMeta, NoteError> {
     };
     fs::rename(&path, &target)?;
     move_relations(dir, from, Some(to))?;
+    note_history::rename(dir, from, to)?;
     meta_of(&target, to.to_string(), encrypted)
 }
 
 pub fn remove(dir: &Path, name: &str) -> Result<(), NoteError> {
     let (path, _) = find(dir, name)?;
     fs::remove_file(path)?;
+    note_history::purge(dir, name)?;
     move_relations(dir, name, None)
 }
 

@@ -7,9 +7,12 @@
 
 use crate::catalog;
 use crate::note_graph::{self, Backlink, Entry, Graph, Link, NoteId, Stores};
+use crate::note_history::{self, Author, Pending};
 use crate::note_refs;
+use crate::note_search;
 use crate::notes::{self, NoteError, Scope};
 use crate::redact::Redactor;
+use crate::secrets;
 use crate::workspace::Workspace;
 use regex::Regex;
 use serde::Serialize;
@@ -33,6 +36,9 @@ pub struct Summary {
     pub modified: u64,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<String>,
+    /// Holds agent changes the user has not approved.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub unreviewed: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -42,6 +48,59 @@ pub struct Document {
     /// Pass it back when rewriting the note.
     pub version: String,
     pub content: String,
+    /// Agent changes the user has not approved: do not take them as fact.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unreviewed: Option<Pending>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Recalled {
+    pub scope: Scope,
+    pub name: String,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub encrypted: bool,
+    pub score: f64,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub excerpt: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
+    /// Came along because it is linked with this other note.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub via: Option<NoteId>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub unreviewed: bool,
+}
+
+#[derive(Debug, Default)]
+pub struct Memory {
+    pub title: String,
+    pub content: String,
+    pub scope: Option<Scope>,
+    pub tags: Vec<String>,
+    /// Reference targets, without brackets.
+    pub links: Vec<String>,
+    /// Existing note to extend.
+    pub into: Option<String>,
+    /// Create a note even if there are similar ones.
+    pub new: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(tag = "status", rename_all = "lowercase")]
+pub enum Remembered {
+    Saved(Written),
+    /// Nothing was saved: similar notes exist and the agent has to choose.
+    Similar {
+        candidates: Vec<Candidate>,
+        next: &'static str,
+    },
+}
+
+#[derive(Debug, Serialize)]
+pub struct Candidate {
+    pub scope: Scope,
+    pub name: String,
+    pub excerpt: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -81,6 +140,7 @@ pub struct RenamedNote {
 pub struct Vault {
     stores: Stores,
     redactor: Redactor,
+    author: Option<Author>,
 }
 
 fn invalid<T>(msg: impl Into<String>) -> Result<T, NoteError> {
@@ -121,7 +181,52 @@ impl Vault {
         Ok(Self {
             stores: Stores { global, workspace },
             redactor,
+            author: None,
         })
+    }
+
+    /// Changes are logged under this author and wait for the user's review.
+    pub fn with_author(mut self, author: Author) -> Self {
+        self.author = Some(author);
+        self
+    }
+
+    fn record(
+        &self,
+        dir: &Path,
+        name: &str,
+        before: Option<&str>,
+        after: &str,
+    ) -> Result<(), NoteError> {
+        match &self.author {
+            Some(by) => note_history::record(dir, name, by, before, after),
+            None => Ok(()),
+        }
+    }
+
+    fn pending(&self, e: &Entry) -> Result<Option<Pending>, NoteError> {
+        if e.meta.encrypted {
+            return Ok(None);
+        }
+        note_history::pending(&self.dir(e.id.scope)?, &e.id.name)
+    }
+
+    /// Refuse credentials in clear that were not in the note already.
+    fn check_credentials(&self, before: &str, after: &str) -> Result<(), NoteError> {
+        let found = |text: &str| -> Vec<(&'static str, String)> {
+            secrets::scan_text(&self.redact(text).0)
+                .into_iter()
+                .filter(|(_, _, snippet)| !snippet.contains("[redacted:"))
+                .map(|(_, kind, snippet)| (kind, snippet))
+                .collect()
+        };
+        let known = found(before);
+        match found(after).into_iter().find(|f| !known.contains(f)) {
+            Some((kind, _)) => invalid(format!(
+                "the text holds what looks like a credential ({kind}): leave it out, or wrap it as ||value|| if the user asked to keep it"
+            )),
+            None => Ok(()),
+        }
     }
 
     fn dir(&self, scope: Scope) -> Result<PathBuf, NoteError> {
@@ -236,8 +341,7 @@ impl Vault {
     pub fn list(&self, scope: Option<Scope>, tag: Option<&str>) -> Result<Vec<Summary>, NoteError> {
         self.check_scope(scope)?;
         let tag = tag.map(|t| t.trim_start_matches('#').to_lowercase());
-        Ok(self
-            .graph()?
+        self.graph()?
             .entries()
             .iter()
             .filter(|e| scope.is_none_or(|s| s == e.id.scope))
@@ -245,14 +349,17 @@ impl Vault {
                 tag.as_ref()
                     .is_none_or(|t| e.tags.iter().any(|x| x.to_lowercase() == *t))
             })
-            .map(|e| Summary {
-                scope: e.id.scope,
-                name: e.id.name.clone(),
-                encrypted: e.meta.encrypted,
-                modified: e.meta.modified,
-                tags: e.tags.clone(),
+            .map(|e| {
+                Ok(Summary {
+                    scope: e.id.scope,
+                    name: e.id.name.clone(),
+                    encrypted: e.meta.encrypted,
+                    modified: e.meta.modified,
+                    tags: e.tags.clone(),
+                    unreviewed: self.pending(e)?.is_some(),
+                })
             })
-            .collect())
+            .collect()
     }
 
     pub fn read(&self, name: &str, scope: Option<Scope>) -> Result<Document, NoteError> {
@@ -269,6 +376,7 @@ impl Vault {
             name: e.id.name.clone(),
             version: version(&content),
             content,
+            unreviewed: self.pending(e)?,
         })
     }
 
@@ -309,6 +417,126 @@ impl Vault {
             }
         }
         Ok(hits)
+    }
+
+    /// Notes about a topic, the most relevant first.
+    pub fn recall(
+        &self,
+        query: &str,
+        scope: Option<Scope>,
+        limit: usize,
+    ) -> Result<Vec<Recalled>, NoteError> {
+        self.check_scope(scope)?;
+        if query.trim().is_empty() {
+            return invalid("empty query");
+        }
+        let graph = self.graph()?;
+        let accept = |e: &Entry| scope.is_none_or(|s| s == e.id.scope);
+        note_search::search(&graph, query, accept, limit.clamp(1, MAX_HITS))
+            .into_iter()
+            .map(|m| {
+                Ok(Recalled {
+                    scope: m.entry.id.scope,
+                    name: m.entry.id.name.clone(),
+                    encrypted: m.entry.meta.encrypted,
+                    score: (m.score * 100.0).round() / 100.0,
+                    excerpt: m.excerpt,
+                    tags: m.entry.tags.clone(),
+                    via: m.via,
+                    unreviewed: self.pending(m.entry)?.is_some(),
+                })
+            })
+            .collect()
+    }
+
+    /// Save something learned: extend a note, or create one unless there are
+    /// similar notes the agent did not know about. Global notes by default.
+    pub fn remember(&self, m: &Memory) -> Result<Remembered, NoteError> {
+        self.check_scope(m.scope)?;
+        let scope = m.scope.unwrap_or(if self.stores.global.is_some() {
+            Scope::Global
+        } else {
+            Scope::Workspace
+        });
+        if m.content.trim().is_empty() {
+            return invalid("empty content");
+        }
+        let mut text = m.content.trim().to_string();
+        let known = note_refs::tags(&text);
+        let tags: Vec<String> = m
+            .tags
+            .iter()
+            .map(|t| t.trim().trim_start_matches('#').replace(' ', "-"))
+            .filter(|t| !t.is_empty() && !known.iter().any(|k| k.eq_ignore_ascii_case(t)))
+            .map(|t| format!("#{t}"))
+            .collect();
+        let mut links = Vec::new();
+        for l in &m.links {
+            let l = l.trim().trim_start_matches("[[").trim_end_matches("]]");
+            note_graph::parse_relation(l)?;
+            let link = format!("[[{l}]]");
+            if !text.contains(&link) && !links.contains(&link) {
+                links.push(link);
+            }
+        }
+        for extra in [links.join(" "), tags.join(" ")] {
+            if !extra.is_empty() {
+                text.push_str("\n\n");
+                text.push_str(&extra);
+            }
+        }
+        text.push('\n');
+
+        if let Some(into) = &m.into {
+            let name = {
+                let graph = self.graph()?;
+                self.entry(&graph, into, Some(scope))?.id.name.clone()
+            };
+            return Ok(Remembered::Saved(self.extend(&name, scope, &text)?));
+        }
+        if !m.new {
+            let graph = self.graph()?;
+            let close = note_search::similar(&graph, &m.title, &m.content, |e| e.id.scope == scope);
+            if !close.is_empty() {
+                return Ok(Remembered::Similar {
+                    candidates: close
+                        .into_iter()
+                        .take(5)
+                        .map(|e| Candidate {
+                            scope: e.id.scope,
+                            name: e.id.name.clone(),
+                            excerpt: e
+                                .text
+                                .as_deref()
+                                .unwrap_or("[encrypted]")
+                                .chars()
+                                .take(MAX_SNIPPET_CHARS)
+                                .collect(),
+                        })
+                        .collect(),
+                    next: "Nothing was saved. Call again with `into` to extend one of these, rewrite it with knock_notes_write if it is outdated, or pass new=true if this is a different topic.",
+                });
+            }
+        }
+        Ok(Remembered::Saved(self.write(
+            &note_name(&m.title),
+            scope,
+            &text,
+            None,
+        )?))
+    }
+
+    /// Append as a new paragraph.
+    fn extend(&self, name: &str, scope: Scope, text: &str) -> Result<Written, NoteError> {
+        let (_, existing) = self.writable(name, scope)?;
+        let raw = existing.map(|(_, raw)| raw).unwrap_or_default();
+        // `append` adds the line break that ends the last line.
+        let gap = if raw.is_empty() || raw.ends_with("\n\n") {
+            ""
+        } else {
+            "\n"
+        };
+        self.append(name, scope, &format!("{gap}{text}"))
     }
 
     pub fn links(&self, name: &str, scope: Option<Scope>) -> Result<Links, NoteError> {
@@ -365,8 +593,10 @@ impl Vault {
                     return Err(NoteError::NotFound(name.to_string()));
                 }
                 let text = self.restore(content, &[])?;
+                self.check_credentials("", &text)?;
                 notes::create(&dir, name)?;
                 notes::save_over(&dir, name, &text, None, "")?;
+                self.record(&dir, name, None, &text)?;
                 (name.to_string(), text, true)
             }
             Some((name, raw)) => {
@@ -382,7 +612,9 @@ impl Vault {
                     ));
                 }
                 let text = self.restore(content, &values)?;
+                self.check_credentials(&raw, &text)?;
                 notes::save_over(&dir, &name, &text, None, &raw)?;
+                self.record(&dir, &name, Some(&raw), &text)?;
                 (name, text, false)
             }
         };
@@ -408,7 +640,9 @@ impl Vault {
         };
         let full = format!("{raw}{gap}{text}");
         self.check_covered(&full, &self.secret_ranges(&raw))?;
+        self.check_credentials(&raw, &full)?;
         notes::save_over(&dir, &name, &full, None, &raw)?;
+        self.record(&dir, &name, Some(&raw), &full)?;
         Ok(Written {
             scope,
             name,
@@ -464,6 +698,26 @@ impl Vault {
         note_graph::set_relations(&dir, &id.name, &list)?;
         self.links(&id.name, Some(id.scope))
     }
+}
+
+/// Titles come as prose: make them valid and linkable note names.
+fn note_name(title: &str) -> String {
+    let clean: String = title
+        .chars()
+        .map(|c| match c {
+            '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' | '[' | ']' => ' ',
+            c if c.is_control() => ' ',
+            c => c,
+        })
+        .collect();
+    let words: Vec<&str> = clean.split_whitespace().collect();
+    words
+        .join(" ")
+        .chars()
+        .take(80)
+        .collect::<String>()
+        .trim_matches(['.', ' '])
+        .to_string()
 }
 
 /// Of the redacted text, so it says nothing about the secrets themselves.
@@ -627,6 +881,126 @@ mod tests {
             notes::read(&dir, "Llaves", Some("pw")).unwrap(),
             "[[A]] token"
         );
+    }
+
+    fn agent(v: Vault) -> Vault {
+        v.with_author(Author {
+            agent: "claude-code".into(),
+            project: None,
+        })
+    }
+
+    fn memory(title: &str, content: &str) -> Memory {
+        Memory {
+            title: title.into(),
+            content: content.into(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn agent_changes_wait_for_review_and_say_so() {
+        let (_d, v) = vault(false);
+        put(&v, "Mine", "by the user");
+        let v = agent(v);
+        let dir = v.dir(Ws).unwrap();
+        assert!(v.read("Mine", None).unwrap().unreviewed.is_none());
+        v.append("Mine", Ws, "by the agent").unwrap();
+        v.write("New", Ws, "x", None).unwrap();
+        let p = v.read("mine", None).unwrap().unreviewed.unwrap();
+        assert_eq!((p.created, p.by[0].agent.as_str()), (false, "claude-code"));
+        assert!(v.list(None, None).unwrap().iter().all(|n| n.unreviewed));
+        assert!(v.recall("agent", None, 5).unwrap()[0].unreviewed);
+        note_history::approve(&dir, "Mine", p.upto).unwrap();
+        assert!(v.read("Mine", None).unwrap().unreviewed.is_none());
+        // The history is not a note.
+        assert_eq!(v.list(None, None).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn credentials_are_refused_unless_wrapped() {
+        let (_d, v) = vault(false);
+        let key = "AKIAIOSFODNN7EXAMPLE";
+        assert!(v.write("N", Ws, &format!("key {key}"), None).is_err());
+        assert!(v.append("N", Ws, &format!("key {key}")).is_err());
+        v.write("N", Ws, &format!("key ||{key}||"), None).unwrap();
+        // One the user left in clear does not block other edits.
+        put(&v, "U", &format!("key {key}"));
+        v.append("U", Ws, "more").unwrap();
+    }
+
+    #[test]
+    fn remember_goes_to_global_and_does_not_duplicate() {
+        let (_d, v) = vault(true);
+        let mut m = memory("Pool de Postgres", "max 20 conexiones");
+        m.tags = vec!["#db".into()];
+        m.links = vec!["Personal".into()];
+        let Remembered::Saved(w) = v.remember(&m).unwrap() else {
+            panic!("expected a new note");
+        };
+        assert_eq!((w.scope, w.created), (Global, true));
+        let text = v.read("Pool de Postgres", None).unwrap().content;
+        assert_eq!(text, "max 20 conexiones\n\n[[Personal]]\n\n#db\n");
+
+        let again = memory("Postgres pool", "subir a 30");
+        let Remembered::Similar { candidates, .. } = v.remember(&again).unwrap() else {
+            panic!("expected candidates");
+        };
+        assert_eq!(candidates[0].name, "Pool de Postgres");
+
+        let into = Memory {
+            into: Some("pool de postgres".into()),
+            ..memory("", "subir a 30")
+        };
+        let Remembered::Saved(w) = v.remember(&into).unwrap() else {
+            panic!("expected an extended note");
+        };
+        assert!(!w.created);
+        assert!(v
+            .read("Pool de Postgres", None)
+            .unwrap()
+            .content
+            .ends_with("#db\n\nsubir a 30\n"));
+
+        let forced = Memory {
+            new: true,
+            ..memory("Postgres pool", "otra cosa")
+        };
+        assert!(matches!(v.remember(&forced).unwrap(), Remembered::Saved(_)));
+    }
+
+    #[test]
+    fn titles_become_valid_names() {
+        assert_eq!(note_name(" CI/CD: cómo [falla]?. "), "CI CD cómo falla");
+        assert_eq!(note_name(&"x".repeat(200)).len(), 80);
+        let (_d, v) = vault(false);
+        assert!(v.remember(&memory("???", "x")).is_err());
+    }
+
+    #[test]
+    fn remember_falls_back_to_the_workspace() {
+        let (_d, v) = vault(false);
+        let Remembered::Saved(w) = v.remember(&memory("Cosa nueva", "x")).unwrap() else {
+            panic!("expected a new note");
+        };
+        assert_eq!(w.scope, Ws);
+        let mut m = memory("Otra", "x");
+        m.scope = Some(Global);
+        assert!(v.remember(&m).is_err());
+    }
+
+    #[test]
+    fn recall_never_shows_encrypted_contents_or_secrets() {
+        let (_d, v) = vault(false);
+        let dir = v.dir(Ws).unwrap();
+        notes::save(&dir, "Llaves banco", "clave maestra", Some("pw")).unwrap();
+        put(&v, "Ops", "acceso ||hunter22|| del servidor");
+        assert!(v.recall("maestra", None, 5).unwrap().is_empty());
+        assert!(v.recall("hunter22", None, 5).unwrap().is_empty());
+        let r = v.recall("llaves banco", None, 5).unwrap();
+        assert!(r[0].encrypted && r[0].excerpt.is_empty());
+        let r = v.recall("servidor", None, 5).unwrap();
+        assert_eq!(r[0].excerpt, "acceso ||[redacted:secret-1]|| del servidor");
     }
 
     #[cfg(unix)]

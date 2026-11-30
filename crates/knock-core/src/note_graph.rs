@@ -36,7 +36,7 @@ impl Stores {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize)]
 pub struct NoteId {
     pub scope: Scope,
     pub name: String,

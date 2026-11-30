@@ -13,7 +13,7 @@ requests, flows and environments stored as TOML and versioned with git.
 
 - MCP: if a `knock` MCP server is connected, use its tools (`knock_list`,
   `knock_run_request`, `knock_run_flow`, `knock_create_request`,
-  `knock_import_curl`, `knock_notes_search`, ...). Register it with `claude mcp add knock -- knock mcp`.
+  `knock_import_curl`, `knock_recall`, `knock_remember`, ...). Register it with `claude mcp add knock -- knock mcp`.
 - CLI (always available):
   - `knock list --json` — requests, flows and environments.
   - `knock run requests/<path>.toml --json` — send a request; `--dry-run` resolves without sending; `--fail` exits 1 on 4xx/5xx.
@@ -22,7 +22,7 @@ requests, flows and environments stored as TOML and versioned with git.
   - `knock import curl '<curl command>'` — turn a curl into a request file.
   - `knock env use <name>` / `knock env show` — switch environment.
   - `knock mock serve` — serve the `[mock]` responses as a local API.
-  - `knock note list|read|search|links|write|append|rename` — the user's notes.
+  - `knock note recall|remember|list|read|search|links|write|append|rename` — the user's notes.
 
 Output is redacted: tokens, passwords, cookies and values that only exist in
 `environments/*.local.toml` show as `[redacted:<name>]`. Do not try to read or
@@ -89,6 +89,11 @@ status = 200
 Markdown notes kept by the user, per workspace and global (global ones only if
 the user allows it). Use the tools, not the files under `.knock/notes`: they
 mask secrets and refuse edits that would lose one.
+
+They are the user's memory across projects and agents. Recall before starting
+work that may have been done before; remember what was hard to find out, when
+the user asks or agrees. Agent changes wait in the user's inbox: until approved
+they show as `unreviewed`, so verify them before relying on them.
 
 - `[[Note]]`, `[[Note#Heading]]`, `[[Note|alias]]` link notes; `[[global:Note]]`
   and `[[workspace:Note]]` force a scope; `![[Note]]` embeds one.
