@@ -1,5 +1,6 @@
 use knock_core::catalog;
 use knock_core::note_graph::{self, Graph, Link, Stores};
+use knock_core::note_history::{self, Pending};
 use knock_core::notes::{self, NoteMeta, Scope};
 use knock_core::Workspace;
 use serde::Serialize;
@@ -156,6 +157,8 @@ pub struct IndexedNote {
     pub links: Vec<Link>,
     /// Declared relations; only encrypted notes have them.
     pub relations: Vec<String>,
+    /// Agent changes waiting for review.
+    pub pending: Option<Pending>,
 }
 
 #[derive(Serialize)]
@@ -180,23 +183,30 @@ pub async fn notes_index(root: Option<String>) -> Result<NotesIndex, String> {
         let indexed = graph
             .entries()
             .iter()
-            .map(|e| IndexedNote {
-                scope: e.id.scope,
-                name: e.id.name.clone(),
-                encrypted: e.meta.encrypted,
-                tags: e.tags.clone(),
-                headings: e.headings.clone(),
-                links: graph.links(e),
-                relations: if e.meta.encrypted {
-                    relations
-                        .get_mut(&e.id.scope)
-                        .and_then(|r| r.remove(&e.id.name))
-                        .unwrap_or_default()
-                } else {
-                    Vec::new()
-                },
+            .map(|e| {
+                let pending = match stores.dir(e.id.scope) {
+                    Some(dir) if !e.meta.encrypted => note_history::pending(&dir, &e.id.name)?,
+                    _ => None,
+                };
+                Ok(IndexedNote {
+                    scope: e.id.scope,
+                    name: e.id.name.clone(),
+                    encrypted: e.meta.encrypted,
+                    tags: e.tags.clone(),
+                    headings: e.headings.clone(),
+                    links: graph.links(e),
+                    relations: if e.meta.encrypted {
+                        relations
+                            .get_mut(&e.id.scope)
+                            .and_then(|r| r.remove(&e.id.name))
+                            .unwrap_or_default()
+                    } else {
+                        Vec::new()
+                    },
+                    pending,
+                })
             })
-            .collect();
+            .collect::<Result<_, notes::NoteError>>()?;
         let (requests, flows) = match &stores.workspace {
             Some(ws) => {
                 let c = catalog::catalog(ws);
@@ -214,6 +224,61 @@ pub async fn notes_index(root: Option<String>) -> Result<NotesIndex, String> {
         })
     })
     .await
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NoteReview {
+    /// `None` when the agent created the note.
+    pub base: Option<String>,
+    pub current: String,
+    pub upto: u64,
+    /// The user changed it after the agent did.
+    pub edited_since: bool,
+}
+
+#[tauri::command]
+pub async fn notes_review(
+    scope: String,
+    root: Option<String>,
+    name: String,
+) -> Result<NoteReview, String> {
+    let dir = store_dir(&scope, root.as_deref())?;
+    blocking(move || {
+        let pending = note_history::pending(&dir, &name)?
+            .ok_or_else(|| notes::NoteError::Invalid("nothing to review".into()))?;
+        Ok(NoteReview {
+            base: note_history::base(&dir, &name)?,
+            current: notes::read(&dir, &name, None)?,
+            upto: pending.upto,
+            edited_since: note_history::edited_since(&dir, &name)?,
+        })
+    })
+    .await
+}
+
+/// Like discarding, it fails if an agent changed the note after the user saw it.
+#[tauri::command]
+pub async fn notes_approve(
+    scope: String,
+    root: Option<String>,
+    name: String,
+    upto: u64,
+) -> Result<(), String> {
+    let dir = store_dir(&scope, root.as_deref())?;
+    blocking(move || note_history::approve(&dir, &name, upto)).await
+}
+
+#[tauri::command]
+pub async fn notes_discard(
+    scope: String,
+    root: Option<String>,
+    name: String,
+    upto: u64,
+    expected: String,
+) -> Result<(), String> {
+    let dir = store_dir(&scope, root.as_deref())?;
+    blocking(move || note_history::discard(&dir, &name, upto, &expected)).await
 }
 
 /// Stored in clear, next to the note: see `notes::relations`.

@@ -15,9 +15,11 @@ import {
   type NoteScope,
 } from "./notesModel";
 import { markdownToHtml } from "./notesMarkdown";
+import { NoteReview, type NoteReviewData } from "./NoteReview";
 import { NoteLinksPanel } from "./NoteLinksPanel";
 import { caretPosition, type CaretPosition } from "./caretPosition";
 import {
+  authorsLabel,
   completeRef,
   EMPTY_INDEX,
   refContext,
@@ -58,6 +60,7 @@ const COMPLETION_WIDTH = 280;
 const COMPLETION_HEIGHT = 220;
 const AUTOSAVE_MS = 700;
 const DISK_POLL_MS = 3000;
+const REINDEX_MS = 1000;
 const MIN_PASSPHRASE = 8;
 
 const keyOf = (s: Selection) => `${s.scope}\u0000${s.name}`;
@@ -167,16 +170,21 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
   const [indexToken, setIndexToken] = useState(0);
   useEffect(() => {
     let stale = false;
-    invoke<NotesIndex>("notes_index", { root: workspaceRoot }).then(
-      (i) => {
-        if (!stale) setIndex(i);
-      },
-      (e) => {
-        if (!stale) setError(errText(e));
-      },
-    );
+    const reload = () =>
+      invoke<NotesIndex>("notes_index", { root: workspaceRoot }).then(
+        (i) => {
+          if (!stale) setIndex(i);
+        },
+        (e) => {
+          if (!stale) setError(errText(e));
+        },
+      );
+    void reload();
+    // An agent logs its change right after writing the note.
+    const id = window.setTimeout(reload, REINDEX_MS);
     return () => {
       stale = true;
+      window.clearTimeout(id);
     };
   }, [lists, workspaceRoot, indexToken]);
 
@@ -586,6 +594,9 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
     ? lists[selected.scope].find((n) => n.name === selected.name) ?? null
     : null;
   const encrypted = selectedMeta?.encrypted ?? false;
+  const selectedPending = encrypted
+    ? null
+    : index.notes.find((n) => n.scope === selected?.scope && n.name === selected?.name)?.pending;
 
   const html = useMemo(() => {
     if (layout === "edit" || locked) return "";
@@ -751,6 +762,58 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
     }
   }
 
+  async function approve(upto: number) {
+    const sel = selectedRef.current;
+    if (!sel) return;
+    try {
+      await invoke("notes_approve", { scope: sel.scope, root: rootArg(sel.scope), name: sel.name, upto });
+    } catch (e) {
+      const changed = errText(e).includes("changed on disk");
+      setError(changed ? "An agent changed this note again: look at the new changes first." : errText(e));
+    }
+    setIndexToken((t) => t + 1);
+  }
+
+  async function discard() {
+    const sel = selectedRef.current;
+    if (!sel) return;
+    await flush();
+    if (conflictRef.current === "pending") return;
+    const target = { scope: sel.scope, root: rootArg(sel.scope), name: sel.name };
+    try {
+      const review = await invoke<NoteReviewData>("notes_review", target);
+      const yours = review.editedSince ? " Your own edits made after the agent's are undone too." : "";
+      const ok = await confirm({
+        title: "Discard agent changes",
+        message:
+          (review.base === null
+            ? `"${sel.name}" was created by an agent: it will be deleted.`
+            : `"${sel.name}" goes back to how it was before the agent changed it.`) + yours,
+        confirmLabel: review.base === null ? "Delete note" : "Discard changes",
+      });
+      if (!ok || selectedRef.current !== sel) return;
+      await flush();
+      busyRef.current = true;
+      try {
+        await invoke("notes_discard", { ...target, upto: review.upto, expected: review.current });
+      } finally {
+        busyRef.current = false;
+      }
+      await refresh(sel.scope);
+      if (review.base === null) {
+        savedRef.current = "";
+        setSelected(null);
+        setContent("");
+      } else {
+        await load(sel, false);
+      }
+    } catch (e) {
+      const changed = errText(e).includes("changed on disk");
+      setError(changed ? "The note changed meanwhile: look at the new changes first." : errText(e));
+    }
+    setIndexToken((t) => t + 1);
+  }
+
   async function openByName(id: Selection) {
     const meta = lists[id.scope].find((n) => n.name === id.name);
     if (meta) await open({ scope: id.scope, name: id.name }, meta.encrypted);
@@ -834,6 +897,33 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
     to.scrollTop = ratio * (to.scrollHeight - to.clientHeight);
   }
 
+  const inbox = index.notes.filter((n) => n.pending);
+
+  function renderInbox() {
+    if (inbox.length === 0 || query.trim()) return null;
+    return (
+      <div className="notes-section notes-inbox">
+        <div className="notes-section-header">
+          <span className="notes-section-title">Inbox</span>
+          <span className="notes-inbox-count">{inbox.length}</span>
+        </div>
+        {[...inbox]
+          .sort((a, b) => (b.pending?.last_at ?? 0) - (a.pending?.last_at ?? 0))
+          .map((n) => (
+            <button
+              key={`${n.scope}:${n.name}`}
+              className={`notes-item${selected?.scope === n.scope && selected.name === n.name ? " active" : ""}`}
+              onClick={() => void openByName(n)}
+              title={n.pending ? `${n.scope} · ${authorsLabel(n.pending)}` : undefined}
+            >
+              <span className="notes-item-name">{n.name}</span>
+              <span className="notes-item-time">{n.pending && relativeTime(n.pending.last_at, now)}</span>
+            </button>
+          ))}
+      </div>
+    );
+  }
+
   function renderSection(scope: NoteScope, title: string) {
     const notes = filterNotes(
       lists[scope],
@@ -863,6 +953,9 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
               title={n.name}
             >
               <span className="notes-item-name">{n.name}</span>
+              {inbox.some((x) => x.scope === scope && x.name === n.name) && (
+                <span className="notes-item-dot" title="Agent changes to review" />
+              )}
               {n.encrypted && <span className="notes-item-lock">{LOCK_ICON}</span>}
               <span className="notes-item-time">{relativeTime(n.modified, now)}</span>
             </button>
@@ -888,6 +981,7 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
           />
         </div>
         <div className="notes-sections">
+          {renderInbox()}
           {renderSection("global", "Global")}
           {workspaceRoot && renderSection("workspace", workspaceName || "Workspace")}
         </div>
@@ -993,6 +1087,19 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
               <div className="notes-error" onClick={() => setError(null)}>
                 {error}
               </div>
+            )}
+
+            {selectedPending && (
+              <NoteReview
+                scope={selected.scope}
+                root={rootArg(selected.scope)}
+                name={selected.name}
+                pending={selectedPending}
+                revision={selectedMeta?.modified ?? 0}
+                now={now}
+                onApprove={approve}
+                onDiscard={discard}
+              />
             )}
 
             {conflict && (

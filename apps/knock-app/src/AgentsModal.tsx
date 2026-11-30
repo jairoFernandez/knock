@@ -266,8 +266,9 @@ export function AgentsModal({ workspaceRoot, onClose }: Props) {
                 <Mark ok={globalNotes === null ? null : true} /> Notes
               </div>
               <div className="agents-hint">
-                Agents can read, link and edit this workspace's notes. Secrets are masked and encrypted
-                notes stay closed: only their name and declared relations are visible.
+                Agents can recall, link and write this workspace's notes. What they write waits in your
+                Inbox, marked as not reviewed. Secrets are masked and encrypted notes stay closed: only
+                their name and declared relations are visible.
               </div>
               <label className="agents-actions agents-hint">
                 <input
@@ -276,7 +277,7 @@ export function AgentsModal({ workspaceRoot, onClose }: Props) {
                   disabled={globalNotes === null}
                   onChange={(e) => void shareGlobalNotes(e.target.checked)}
                 />
-                Share global notes too, with agents in any project
+                Share global notes too, so agents in any project can use them as memory
               </label>
             </li>
           </ol>

@@ -140,6 +140,9 @@ pub fn run() {
             notes_cmd::notes_remove,
             notes_cmd::notes_index,
             notes_cmd::notes_relations_set,
+            notes_cmd::notes_review,
+            notes_cmd::notes_approve,
+            notes_cmd::notes_discard,
             notes_cmd::notes_agents_global_get,
             notes_cmd::notes_agents_global_set,
         ])

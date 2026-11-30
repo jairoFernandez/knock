@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  authorsLabel,
+  maskSecrets,
   backlinksOf,
   completeRef,
   refContext,
@@ -103,4 +105,16 @@ test("completing a reference closes it once and replaces its target", () => {
 
 test("backlinks are grouped by note", () => {
   assert.deepEqual(backlinksOf(index, "workspace", "Deploy"), [{ scope: "workspace", name: "Todo", count: 2 }]);
+});
+
+test("review helpers name the agents and hide secrets", () => {
+  const pending = {
+    created: true,
+    changes: 2,
+    by: [{ agent: "claude-code", project: "knock" }, { agent: "codex" }],
+    last_at: 1,
+    upto: 2,
+  };
+  assert.equal(authorsLabel(pending), "claude-code (knock), codex");
+  assert.equal(maskSecrets("a ||x y|| b\n```secret\nl1\nl2\n```\nc"), "a ||••••|| b\n```secret\n••••\n••••\n```\nc");
 });

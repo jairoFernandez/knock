@@ -72,7 +72,7 @@ interface Line {
 }
 
 // Myers-style diff (simple LCS-based)
-function diffLines(a: string[], b: string[]): Line[] {
+export function diffLines(a: string[], b: string[]): Line[] {
   const m = a.length;
   const n = b.length;
   const dp: number[][] = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));

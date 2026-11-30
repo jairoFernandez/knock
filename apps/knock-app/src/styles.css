@@ -5644,6 +5644,40 @@ textarea {
   border: 1px solid rgba(227, 101, 114, 0.3);
   cursor: pointer;
 }
+.notes-inbox { padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+.notes-inbox-count {
+  padding: 0 7px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--accent) 25%, transparent);
+  color: var(--accent-hover);
+  font-size: 11px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.notes-item-dot { flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.notes-review {
+  flex: 0 0 auto;
+  overflow: hidden;
+  margin: 8px 16px 0;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  font-size: 12px;
+}
+.notes-review-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; }
+.notes-review-bar > span { flex: 1 1 200px; min-width: 0; color: var(--text-dim); overflow-wrap: anywhere; }
+.notes-review-bar strong { color: var(--text); font-weight: 600; }
+.notes-review-hint { padding: 0 10px 6px; font-size: 11px; color: var(--warn); }
+.notes-review-diff {
+  max-height: 260px;
+  overflow: auto;
+  padding: 6px 0;
+  border-top: 1px solid var(--border);
+  background: var(--bg);
+  font-family: var(--mono);
+  font-size: 11.5px;
+}
+.notes-review-diff .diff-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .notes-conflict { display: flex; align-items: center; gap: 8px; cursor: default; }
 .notes-conflict span { flex: 1; }
 

@@ -21,6 +21,17 @@ export interface IndexedNote {
   headings: string[];
   links: NoteLink[];
   relations: string[];
+  /** Agent changes waiting for review. */
+  pending?: PendingReview | null;
+}
+
+export interface PendingReview {
+  created: boolean;
+  changes: number;
+  by: Array<{ agent: string; project?: string }>;
+  last_at: number;
+  /** Last change included; approving covers up to it. */
+  upto: number;
 }
 
 export interface NotesIndex {
@@ -245,4 +256,31 @@ export function backlinksOf(index: NotesIndex, scope: NoteScope, name: string): 
 /** Inner text of a raw `[[reference]]`. */
 export function innerOf(raw: string): string {
   return raw.replace(/^!?\[\[/, "").replace(/\]\]$/, "");
+}
+
+export function authorsLabel(pending: PendingReview): string {
+  return pending.by.map((a) => (a.project ? `${a.agent} (${a.project})` : a.agent)).join(", ") || "an agent";
+}
+
+/** Hide secret values in text shown as source (diffs). */
+export function maskSecrets(text: string): string {
+  let fence: string | null = null;
+  return text
+    .split("\n")
+    .map((line) => {
+      const f = /^[\s>*+-]*(`{3,}|~{3,})\s*(\S*)/.exec(line);
+      if (fence !== null) {
+        if (f && f[1].startsWith(fence) && !f[2]) {
+          fence = null;
+          return line;
+        }
+        return "••••";
+      }
+      if (f && f[2].toLowerCase() === "secret") {
+        fence = f[1];
+        return line;
+      }
+      return line.replace(/\|\|[^|\n]+\|\|/g, "||••••||");
+    })
+    .join("\n");
 }
