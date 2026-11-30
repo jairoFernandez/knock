@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { writeClipboard } from "./clipboard";
 import { TemplatedInput } from "./TemplatedInput";
 import { KVTable } from "./KVTable";
 import { HEADER_HINTS } from "./headerHints";
@@ -330,7 +331,7 @@ function CurlTab({
 
   async function copy() {
     try {
-      await navigator.clipboard.writeText(curl);
+      await writeClipboard(curl);
       setCopied(true);
       setTimeout(() => setCopied(false), 1200);
     } catch {

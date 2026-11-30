@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { writeClipboard } from "./clipboard";
 import DOMPurify from "dompurify";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ConfirmOptions } from "./ConfirmDialog";
@@ -766,7 +767,7 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
 
   async function copyText(btn: HTMLElement, text: string) {
     try {
-      await navigator.clipboard.writeText(text);
+      await writeClipboard(text);
       flashLabel(btn, "Copied");
     } catch {
       flashLabel(btn, "Failed");

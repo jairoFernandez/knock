@@ -66,8 +66,8 @@ function key(k, mods = {}) {
   };
 }
 
-const mac = (hasSelection = false) => ({ isMac: true, hasSelection });
-const pc = (hasSelection = false) => ({ isMac: false, hasSelection });
+const mac = (hasSelection = false) => ({ isMac: true, hasSelection, altScreen: false });
+const pc = (hasSelection = false, altScreen = false) => ({ isMac: false, hasSelection, altScreen });
 
 test("mac: Cmd+C copies only with a selection", () => {
   assert.equal(getTerminalKeyAction(key("c", { metaKey: true }), mac(true)), "copy");
@@ -102,8 +102,20 @@ test("pc: Ctrl+Shift+C/V/F/K/A map to terminal actions", () => {
   assert.equal(getTerminalKeyAction(key("A", s), pc()), "selectAll");
 });
 
-test("pc: plain Ctrl+V/K/A stay with the shell", () => {
-  assert.equal(getTerminalKeyAction(key("v", { ctrlKey: true }), pc()), null);
+test("pc: Ctrl+V pastes at the prompt, full-screen programs keep it", () => {
+  assert.equal(getTerminalKeyAction(key("v", { ctrlKey: true }), pc()), "pasteOrLiteral");
+  assert.equal(getTerminalKeyAction(key("v", { ctrlKey: true }), pc(false, true)), null);
+  assert.equal(getTerminalKeyAction(key("v", { ctrlKey: true }), mac()), null);
+});
+
+test("pc: Ctrl+Insert copies and Shift+Insert pastes", () => {
+  assert.equal(getTerminalKeyAction(key("Insert", { ctrlKey: true }), pc(true)), "copy");
+  assert.equal(getTerminalKeyAction(key("Insert", { shiftKey: true }), pc()), "paste");
+  assert.equal(getTerminalKeyAction(key("Insert"), pc()), null);
+  assert.equal(getTerminalKeyAction(key("Insert", { shiftKey: true }), mac()), null);
+});
+
+test("pc: plain Ctrl+K/A stay with the shell", () => {
   assert.equal(getTerminalKeyAction(key("k", { ctrlKey: true }), pc()), null);
   assert.equal(getTerminalKeyAction(key("a", { ctrlKey: true }), pc()), null);
 });

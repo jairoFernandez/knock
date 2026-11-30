@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { writeClipboard } from "./clipboard";
 
 import { HashTool } from "./tools/HashTool";
 import { HmacTool } from "./tools/HmacTool";
@@ -721,7 +722,7 @@ function CopyButton({ text }: { text: string }) {
       disabled={!text}
       onClick={async () => {
         try {
-          await navigator.clipboard.writeText(text);
+          await writeClipboard(text);
           setCopied(true);
           setTimeout(() => setCopied(false), 1200);
         } catch {
@@ -741,7 +742,7 @@ function CopyInline({ text }: { text: string }) {
       className="tools-copy-inline"
       onClick={async () => {
         try {
-          await navigator.clipboard.writeText(text);
+          await writeClipboard(text);
         } catch {
           /* ignore */
         }

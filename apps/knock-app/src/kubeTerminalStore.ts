@@ -7,6 +7,7 @@
 // only die on RunEvent::Exit or explicit close.
 
 import { invoke } from "@tauri-apps/api/core";
+import { readClipboard, writeClipboard } from "./clipboard";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { Terminal, type IBufferCell, type IMarker } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
@@ -565,6 +566,7 @@ class Store {
       const action = getTerminalKeyAction(ev, {
         isMac: IS_MAC,
         hasSelection: term.hasSelection() || entry.selectedBlockId !== null,
+        altScreen: term.buffer.active.type === "alternate",
       });
       if (!action) {
         if (ev.type === "keydown" && entry.selectedBlockId !== null && !ev.metaKey) {
@@ -858,7 +860,7 @@ class Store {
     const b = entry?.blocks.blocks.find((x) => x.id === blockId);
     if (!entry || !b) return false;
     try {
-      await navigator.clipboard.writeText(this.blockText(entry, b, part));
+      await writeClipboard(this.blockText(entry, b, part));
     } catch {
       return false;
     }
@@ -874,6 +876,9 @@ class Store {
         break;
       case "paste":
         void this.pasteClipboard(termId);
+        break;
+      case "pasteOrLiteral":
+        void this.pasteClipboard(termId, "\x16");
         break;
       case "selectAll":
         this.terminals.get(termId)?.term.selectAll();
@@ -902,7 +907,7 @@ class Store {
     }
     const text = cleanCopiedText(entry.term.getSelection());
     try {
-      await navigator.clipboard.writeText(text);
+      await writeClipboard(text);
     } catch {
       return false;
     }
@@ -912,17 +917,19 @@ class Store {
     return true;
   }
 
-  async pasteClipboard(termId: string): Promise<void> {
+  /** `fallback` is typed instead when the clipboard has no text. */
+  async pasteClipboard(termId: string, fallback = ""): Promise<void> {
     const entry = this.terminals.get(termId);
     if (!entry) return;
     let text = "";
     try {
-      text = await navigator.clipboard.readText();
-    } catch {
-      return;
+      text = await readClipboard();
+    } catch (e) {
+      console.warn("clipboard read failed", e);
     }
     // term.paste() normalizes newlines and honors bracketed-paste mode.
     if (text) entry.term.paste(text);
+    else if (fallback) entry.term.input(fallback);
     entry.term.focus();
   }
 

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { writeClipboard } from "./clipboard";
 import { invoke } from "@tauri-apps/api/core";
 
 interface Props {
@@ -35,7 +36,7 @@ function Copy({ text }: { text: string }) {
       className="agents-copy"
       onClick={async () => {
         try {
-          await navigator.clipboard.writeText(text);
+          await writeClipboard(text);
           setCopied(true);
           setTimeout(() => setCopied(false), 1200);
         } catch {

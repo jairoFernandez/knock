@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { writeClipboard } from "../clipboard";
 import { highlightJson } from "../jsonHighlight";
 
 const MAX_HISTORY = 20;
@@ -128,7 +129,7 @@ export function CopyButton({ text }: { text: string }) {
       disabled={!text}
       onClick={async () => {
         try {
-          await navigator.clipboard.writeText(text);
+          await writeClipboard(text);
           setCopied(true);
           setTimeout(() => setCopied(false), 1200);
         } catch {
@@ -148,7 +149,7 @@ export function CopyInline({ text }: { text: string }) {
       className="tools-copy-inline"
       onClick={async () => {
         try {
-          await navigator.clipboard.writeText(text);
+          await writeClipboard(text);
         } catch {
           /* ignore */
         }

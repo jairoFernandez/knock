@@ -39,6 +39,7 @@ export function shouldRestartOnInput(exited: boolean, data: string): boolean {
 export type TerminalKeyAction =
   | "copy"
   | "paste"
+  | "pasteOrLiteral"
   | "selectAll"
   | "clear"
   | "find"
@@ -64,11 +65,17 @@ export interface KeyLike {
  * Elsewhere: Ctrl+Shift+C/V/F/K/A, and Ctrl+C copies only while text is
  * selected — otherwise it must still reach the shell as SIGINT.
  *
+ * Ctrl+Insert / Shift+Insert copy and paste too. Plain Ctrl+V pastes at the
+ * prompt, because desktops with universal shortcuts (Omarchy's Super+V) send
+ * it to every window they don't know as a terminal. Full-screen programs
+ * (vim, less) still get it, and so does the shell when there is no text to
+ * paste ("pasteOrLiteral").
+ *
  * Cmd+↑/↓ (Ctrl+Shift+↑/↓ elsewhere) walks command blocks, like Warp.
  */
 export function getTerminalKeyAction(
   ev: KeyLike,
-  opts: { isMac: boolean; hasSelection: boolean },
+  opts: { isMac: boolean; hasSelection: boolean; altScreen: boolean },
 ): TerminalKeyAction | null {
   if (ev.type !== "keydown" || ev.altKey) return null;
   const key = ev.key.toLowerCase();
@@ -82,7 +89,12 @@ export function getTerminalKeyAction(
     if (key === "arrowdown") return "blockNext";
     return null;
   }
-  if (!ev.ctrlKey || ev.metaKey) return null;
+  if (ev.metaKey) return null;
+  if (key === "insert") {
+    if (ev.shiftKey && !ev.ctrlKey) return "paste";
+    return ev.ctrlKey && !ev.shiftKey ? "copy" : null;
+  }
+  if (!ev.ctrlKey) return null;
   if (ev.shiftKey) {
     if (key === "c") return "copy";
     if (key === "v") return "paste";
@@ -94,6 +106,7 @@ export function getTerminalKeyAction(
     return null;
   }
   if (key === "c" && opts.hasSelection) return "copy";
+  if (key === "v" && !opts.altScreen) return "pasteOrLiteral";
   return null;
 }
 

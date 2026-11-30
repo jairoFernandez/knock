@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { writeClipboard } from "./clipboard";
 import type { ResponseDto } from "./types";
 import { statusClass, statusText } from "./statusText";
 import { JsonTree } from "./JsonTree";
@@ -58,8 +59,7 @@ function isImage(ct: string): boolean {
 function useCopy(): { copy: (text: string) => void; copied: boolean } {
   const [copied, setCopied] = useState(false);
   function copy(text: string) {
-    navigator.clipboard
-      .writeText(text)
+    writeClipboard(text)
       .then(() => {
         setCopied(true);
         setTimeout(() => setCopied(false), 1200);

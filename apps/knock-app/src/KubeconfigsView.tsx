@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { writeClipboard } from "./clipboard";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { KubeconfigEditor } from "./KubeconfigEditor";
@@ -450,7 +451,7 @@ function UsePanel({
       invoke<string>("kubeconfig_export_temp", { name, project, passphrase: p }),
     );
     if (path) {
-      await navigator.clipboard.writeText(path).catch(() => undefined);
+      await writeClipboard(path).catch(() => undefined);
       setStatus({ kind: "info", text: `Wrote temp file (path copied): ${path}` });
     }
   }
@@ -460,7 +461,7 @@ function UsePanel({
     );
     if (path) {
       const cmd = `export KUBECONFIG=${shellQuote(path)}`;
-      await navigator.clipboard.writeText(cmd).catch(() => undefined);
+      await writeClipboard(cmd).catch(() => undefined);
       setStatus({ kind: "info", text: `Copied: ${cmd}` });
     }
   }
@@ -569,7 +570,7 @@ function UsePanel({
             <div className="kube-section-title">Contents</div>
             <div className="kube-actions">
               <button
-                onClick={() => navigator.clipboard.writeText(revealed).catch(() => undefined)}
+                onClick={() => writeClipboard(revealed).catch(() => undefined)}
               >
                 Copy
               </button>
