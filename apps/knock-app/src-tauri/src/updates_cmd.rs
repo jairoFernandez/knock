@@ -592,7 +592,7 @@ fn terminal_flags(bin: &str) -> &'static [&'static str] {
 /// load libraries or pick up the bundle's resources, which is why spawning a
 /// terminal from the AppImage silently did nothing.
 #[cfg(target_os = "linux")]
-fn host_command(bin: &str) -> std::process::Command {
+pub(crate) fn host_command(bin: &str) -> std::process::Command {
     let mut cmd = std::process::Command::new(bin);
     for key in [
         "LD_LIBRARY_PATH",

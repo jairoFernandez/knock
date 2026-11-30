@@ -18,7 +18,6 @@ anyhow = { workspace = true }
 serde = { workspace = true }
 toml = { workspace = true }
 rpassword = { workspace = true }
-reqwest = { workspace = true }
 serde_json = { workspace = true }
 indexmap = { workspace = true }
 

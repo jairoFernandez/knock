@@ -1,4 +1,5 @@
 mod agents_cmd;
+mod cli_cmd;
 mod clipboard_cmd;
 pub mod commands;
 mod kubeconfig_cmd;
@@ -37,6 +38,8 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            cli_cmd::cli_status,
+            cli_cmd::cli_sync,
             clipboard_cmd::clipboard_read,
             clipboard_cmd::clipboard_write,
             agents_cmd::agents_status,

@@ -4,6 +4,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { AboutModal } from "./AboutModal";
 import { AgentsModal } from "./AgentsModal";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { syncCli, type CliStatus } from "./cliSync";
 
 interface Props {
   workspaceRoot?: string | null;
@@ -286,6 +287,34 @@ function UpdateBadge() {
   );
 }
 
+/** Says what happened with the CLI at startup; silent when it was current. */
+function CliBadge({ onOpen }: { onOpen: () => void }) {
+  const [list, setList] = useState<CliStatus[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    syncCli().then((l) => {
+      if (!cancelled) setList(l);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const behind = list.find((c) => c.state === "outdated" || c.state === "managed");
+  const updated = list.find((c) => c.state === "updated");
+  const shown = behind ?? updated;
+  if (!shown) return null;
+  const title = behind
+    ? `${behind.path} is ${behind.version}. ${behind.command ? `Update it with: ${behind.command}` : (behind.error ?? "")}`
+    : `${shown.path} is now ${shown.version}. Restart your agent sessions to use it.`;
+  return (
+    <button className={`statusbar-item link cli-sync${behind ? " behind" : ""}`} onClick={onOpen} title={title}>
+      {behind ? `CLI ${behind.version} outdated` : `CLI updated to ${shown.version}`}
+    </button>
+  );
+}
+
 interface SystemStats {
   cpuPercent: number;
   memUsed: number;
@@ -477,6 +506,7 @@ export function Statusbar({
             </button>
           </span>
         )}
+        <CliBadge onOpen={() => setShowAgents(true)} />
         <button
           className="statusbar-item link agents-entry"
           onClick={() => setShowAgents(true)}

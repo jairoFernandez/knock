@@ -506,7 +506,7 @@ async fn self_update(version: Option<&str>, yes: bool) -> Result<()> {
             } else {
                 format!("v{v}")
             };
-            fetch_release_by_tag(&repo, &tag).await?
+            updates::fetch_tag(&repo, &tag).await?
         }
         None => updates::fetch_latest(&repo).await?,
     };
@@ -550,57 +550,6 @@ async fn self_update(version: Option<&str>, yes: bool) -> Result<()> {
     updates::invalidate_cache();
     println!("Installed knock {}", release.version);
     Ok(())
-}
-
-async fn fetch_release_by_tag(repo: &str, tag: &str) -> Result<knock_core::updates::ReleaseInfo> {
-    let url = format!("https://api.github.com/repos/{repo}/releases/tags/{tag}");
-    let client = reqwest::Client::builder()
-        .user_agent(concat!("knock/", env!("CARGO_PKG_VERSION")))
-        .build()?;
-    let json: serde_json::Value = client
-        .get(&url)
-        .header("Accept", "application/vnd.github+json")
-        .send()
-        .await?
-        .error_for_status()?
-        .json()
-        .await?;
-    let tag = json
-        .get("tag_name")
-        .and_then(|v| v.as_str())
-        .ok_or_else(|| anyhow!("no tag_name"))?
-        .to_string();
-    let body = json
-        .get("body")
-        .and_then(|v| v.as_str())
-        .unwrap_or_default()
-        .to_string();
-    let published_at = json
-        .get("published_at")
-        .and_then(|v| v.as_str())
-        .map(str::to_string);
-    let assets = json
-        .get("assets")
-        .and_then(|v| v.as_array())
-        .map(|arr| {
-            arr.iter()
-                .filter_map(|a| {
-                    Some(knock_core::updates::AssetRef {
-                        name: a.get("name")?.as_str()?.to_string(),
-                        url: a.get("browser_download_url")?.as_str()?.to_string(),
-                        size: a.get("size").and_then(|s| s.as_u64()).unwrap_or(0),
-                    })
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    Ok(knock_core::updates::ReleaseInfo {
-        version: tag.trim_start_matches('v').to_string(),
-        tag,
-        body,
-        assets,
-        published_at,
-    })
 }
 
 fn tempdir_for_update() -> Result<PathBuf> {

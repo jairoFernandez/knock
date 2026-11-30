@@ -117,13 +117,26 @@ pub fn invalidate_cache() {
 }
 
 pub async fn fetch_latest(repo: &str) -> Result<ReleaseInfo> {
-    let url = format!("https://api.github.com/repos/{repo}/releases/latest");
+    fetch_release(&format!(
+        "https://api.github.com/repos/{repo}/releases/latest"
+    ))
+    .await
+}
+
+pub async fn fetch_tag(repo: &str, tag: &str) -> Result<ReleaseInfo> {
+    fetch_release(&format!(
+        "https://api.github.com/repos/{repo}/releases/tags/{tag}"
+    ))
+    .await
+}
+
+async fn fetch_release(url: &str) -> Result<ReleaseInfo> {
     let client = reqwest::Client::builder()
         .user_agent(USER_AGENT)
         .timeout(Duration::from_secs(15))
         .build()?;
     let resp = client
-        .get(&url)
+        .get(url)
         .header("Accept", "application/vnd.github+json")
         .send()
         .await
@@ -372,9 +385,14 @@ pub fn extract_cli_archive(archive: &Path, dest_dir: &Path) -> Result<PathBuf> {
 
 pub fn replace_self(new_binary: &Path) -> Result<()> {
     let current = std::env::current_exe().context("locate current executable")?;
+    replace_binary(new_binary, &current)
+}
+
+/// Put `new_binary` in place of `current`, which may be running.
+pub fn replace_binary(new_binary: &Path, current: &Path) -> Result<()> {
     let parent = current
         .parent()
-        .ok_or_else(|| anyhow!("no parent dir for current exe"))?;
+        .ok_or_else(|| anyhow!("no parent dir for {}", current.display()))?;
     let tmp = parent.join(format!(".knock-update-{}", std::process::id()));
     std::fs::copy(new_binary, &tmp).context("copy new binary alongside current")?;
     #[cfg(unix)]
@@ -388,13 +406,58 @@ pub fn replace_self(new_binary: &Path) -> Result<()> {
     #[cfg(windows)]
     {
         let bak = current.with_extension("old");
-        let _ = std::fs::remove_file(&bak);
-        std::fs::rename(&current, &bak).context("move running exe aside")?;
-        std::fs::rename(&tmp, &current).context("install new exe")?;
+        // Still in use by a process started before an earlier update.
+        let bak = if std::fs::remove_file(&bak).is_err() && bak.exists() {
+            current.with_extension(format!("old-{}", std::process::id()))
+        } else {
+            bak
+        };
+        std::fs::rename(current, &bak).context("move running exe aside")?;
+        if let Err(e) = std::fs::rename(&tmp, current) {
+            let _ = std::fs::rename(&bak, current);
+            return Err(e).context("install new exe");
+        }
     }
     #[cfg(unix)]
     {
-        std::fs::rename(&tmp, &current).context("atomic replace")?;
+        if let Err(e) = std::fs::rename(&tmp, current) {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(e).context("atomic replace");
+        }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn replace_binary_swaps_the_file_and_leaves_no_staging() {
+        let d = tempfile::tempdir().unwrap();
+        let (new, target) = (d.path().join("new"), d.path().join("bin/knock"));
+        std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+        std::fs::write(&new, "new").unwrap();
+        std::fs::write(&target, "old").unwrap();
+        replace_binary(&new, &target).unwrap();
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "new");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(
+                std::fs::metadata(&target).unwrap().permissions().mode() & 0o777,
+                0o755
+            );
+            let left = std::fs::read_dir(target.parent().unwrap()).unwrap().count();
+            assert_eq!(left, 1);
+        }
+        assert!(replace_binary(&new, &d.path().join("missing/knock")).is_err());
+    }
+
+    #[test]
+    fn versions_compare_by_number() {
+        assert!(is_newer("0.0.9", "v0.0.31"));
+        assert!(!is_newer("0.0.31", "0.0.31"));
+        assert!(!is_newer("0.1.0", "0.0.31"));
+    }
 }

@@ -3373,6 +3373,8 @@ textarea {
 .statusbar-item.dim { color: var(--text-faint); }
 .statusbar-item.link { cursor: pointer; }
 .statusbar-item.link:hover { color: var(--text); }
+.statusbar-item.cli-sync { color: var(--ok); }
+.statusbar-item.cli-sync.behind { color: var(--warn); }
 .statusbar-item.version { gap: 0; }
 .version-tag, .version-commit {
   background: transparent;

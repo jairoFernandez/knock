@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { writeClipboard } from "./clipboard";
+import { syncCli, type CliStatus } from "./cliSync";
 import { invoke } from "@tauri-apps/api/core";
 
 interface Props {
@@ -63,11 +64,37 @@ function Mark({ ok }: { ok: boolean | null }) {
   return <span className={`agents-mark ${ok ? "ok" : "todo"}`}>{ok ? "✓" : "•"}</span>;
 }
 
+function CliRow({ cli, busy, onUpdate }: { cli: CliStatus; busy: boolean; onUpdate: () => void }) {
+  const label = {
+    current: `Version ${cli.version}, up to date with the app.`,
+    updated: `Updated to ${cli.version} with the app. Restart your agent sessions to use it.`,
+    outdated: `Version ${cli.version} is older than the app.`,
+    managed: `Version ${cli.version} is older than the app. Update it with:`,
+  }[cli.state];
+  return (
+    <>
+      <div className="agents-hint">
+        <code>{cli.path}</code> — {label}
+        {cli.error && ` ${cli.error}`}
+      </div>
+      {cli.command && <Snippet text={cli.command} />}
+      {cli.state === "outdated" && (
+        <div className="agents-actions">
+          <button disabled={busy} onClick={onUpdate}>
+            {busy ? "Working…" : "Update CLI"}
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
 export function AgentsModal({ workspaceRoot, onClose }: Props) {
   const [status, setStatus] = useState<AgentsStatus | null>(null);
   const [checking, setChecking] = useState(false);
   const [agent, setAgent] = useState<Agent>("claude");
   const [busy, setBusy] = useState(false);
+  const [clis, setClis] = useState<CliStatus[]>([]);
   const [globalNotes, setGlobalNotes] = useState<boolean | null>(null);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -87,6 +114,30 @@ export function AgentsModal({ workspaceRoot, onClose }: Props) {
   useEffect(() => {
     invoke<boolean>("notes_agents_global_get").then(setGlobalNotes, () => undefined);
   }, []);
+
+  useEffect(() => {
+    let stale = false;
+    syncCli().then((l) => {
+      if (!stale) setClis(l);
+    });
+    return () => {
+      stale = true;
+    };
+  }, []);
+
+  async function updateCli() {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const list = await syncCli(true);
+      setClis(list);
+      const failed = list.find((c) => c.state === "outdated");
+      if (failed) setMessage({ ok: false, text: failed.error ?? "The CLI could not be updated." });
+      await refresh();
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function shareGlobalNotes(allowed: boolean) {
     try {
@@ -162,7 +213,12 @@ export function AgentsModal({ workspaceRoot, onClose }: Props) {
                 <Mark ok={hasCli} /> Install the <code>knock</code> CLI
               </div>
               {hasCli ? (
-                <div className="agents-found">Found at <code>{status?.knockPath}</code></div>
+                <>
+                  <div className="agents-found">Found at <code>{status?.knockPath}</code></div>
+                  {clis.map((c) => (
+                    <CliRow key={c.path} cli={c} busy={busy} onUpdate={() => void updateCli()} />
+                  ))}
+                </>
               ) : (
                 <>
                   <div className="agents-hint">With Homebrew (macOS / Linux):</div>
