@@ -5644,6 +5644,8 @@ textarea {
   border: 1px solid rgba(227, 101, 114, 0.3);
   cursor: pointer;
 }
+.notes-conflict { display: flex; align-items: center; gap: 8px; cursor: default; }
+.notes-conflict span { flex: 1; }
 
 .notes-body { flex: 1 1 auto; display: grid; min-height: 0; }
 .notes-body.layout-split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }

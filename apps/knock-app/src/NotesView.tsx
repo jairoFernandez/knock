@@ -68,6 +68,7 @@ export function NotesView({ workspaceRoot, workspaceName, confirm }: Props) {
   // Every note opens in preview: secrets stay masked until you choose to edit,
   // so nothing leaks while sharing the screen.
   const [layout, setLayout] = useState<Layout>("preview");
+  const [conflict, setConflict] = useState(false);
   const [nameDraft, setNameDraft] = useState("");
   const [passDialog, setPassDialog] = useState<PassDialog>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -83,6 +84,7 @@ export function NotesView({ workspaceRoot, workspaceName, confirm }: Props) {
   const saveChain = useRef<Promise<void>>(Promise.resolve());
   const editorRef = useRef<HTMLTextAreaElement>(null);
   const previewRef = useRef<HTMLDivElement>(null);
+  const conflictRef = useRef<"pending" | "overwrite" | null>(null);
   const syncingScroll = useRef(false);
 
   contentRef.current = content;
@@ -131,7 +133,8 @@ export function NotesView({ workspaceRoot, workspaceName, confirm }: Props) {
   const flush = useCallback((): Promise<void> => {
     const run = async () => {
       const sel = selectedRef.current;
-      if (!sel || lockedRef.current) return;
+      // An unresolved conflict waits for the user's choice.
+      if (!sel || lockedRef.current || conflictRef.current === "pending") return;
       const snapshot = contentRef.current;
       if (snapshot === savedRef.current) return;
       setSaveState("saving");
@@ -142,7 +145,10 @@ export function NotesView({ workspaceRoot, workspaceName, confirm }: Props) {
           name: sel.name,
           content: snapshot,
           passphrase: passes.current.get(keyOf(sel)) ?? null,
+          previous: conflictRef.current === "overwrite" ? null : savedRef.current,
         });
+        conflictRef.current = null;
+        setConflict(false);
         savedRef.current = snapshot;
         setLists((l) => ({
           ...l,
@@ -151,7 +157,12 @@ export function NotesView({ workspaceRoot, workspaceName, confirm }: Props) {
         setSaveState(contentRef.current === snapshot ? "saved" : "dirty");
       } catch (e) {
         setSaveState("error");
-        setError(errText(e));
+        if (errText(e).includes("changed on disk")) {
+          conflictRef.current = "pending";
+          setConflict(true);
+        } else {
+          setError(errText(e));
+        }
       }
     };
     saveChain.current = saveChain.current.then(run, run);
@@ -170,12 +181,30 @@ export function NotesView({ workspaceRoot, workspaceName, confirm }: Props) {
 
   const flushRef = useRef(flush);
   flushRef.current = flush;
+  const rootArgRef = useRef(rootArg);
+  rootArgRef.current = rootArg;
 
   useEffect(() => {
     const p = passes.current;
     return () => {
+      const sel = selectedRef.current;
+      const text = contentRef.current;
+      const root = sel ? rootArgRef.current(sel.scope) : null;
+      const leave = async () => {
+        await flushRef.current();
+        // Edits in an unresolved conflict go to a copy instead of being lost.
+        if (sel && conflictRef.current === "pending") {
+          await invoke("notes_save", {
+            scope: sel.scope,
+            root,
+            name: `${[...sel.name].slice(0, 50).join("").trim()} (conflict ${Date.now()})`,
+            content: text,
+            passphrase: p.get(keyOf(sel)) ?? null,
+          });
+        }
+      };
       // The passphrases must outlive the last save, or it could not be sealed.
-      void flushRef.current().finally(() => p.clear());
+      void leave().catch(() => undefined).finally(() => p.clear());
     };
   }, []);
 
@@ -183,6 +212,8 @@ export function NotesView({ workspaceRoot, workspaceName, confirm }: Props) {
     async (sel: Selection, encrypted: boolean) => {
       const pass = passes.current.get(keyOf(sel));
       setError(null);
+      conflictRef.current = null;
+      setConflict(false);
       setUnlockError(null);
       setUnlockPass("");
       if (encrypted && !pass) {
@@ -216,11 +247,45 @@ export function NotesView({ workspaceRoot, workspaceName, confirm }: Props) {
     const cur = selectedRef.current;
     if (cur && keyOf(cur) === keyOf(sel)) return;
     await flush();
+    // Leaving would drop the edits: the conflict has to be resolved first.
+    if (conflictRef.current === "pending") return;
     setMenuOpen(false);
     setLayout(initialLayout);
     setSelected(sel);
     setNameDraft(sel.name);
     await load(sel, encrypted);
+  }
+
+  async function resolveConflict(keep: "mine" | "disk") {
+    const sel = selectedRef.current;
+    if (!sel) return;
+    if (keep === "mine") {
+      const notes = await invoke<NoteMeta[]>("notes_list", { scope: sel.scope, root: rootArg(sel.scope) });
+      if (notes.some((n) => n.name === sel.name && n.encrypted) && !passes.current.has(keyOf(sel))) {
+        setError("The note on disk is now encrypted; load it and unlock it to edit.");
+        return;
+      }
+      conflictRef.current = "overwrite";
+      setConflict(false);
+      await flush();
+      return;
+    }
+    try {
+      const notes = await invoke<NoteMeta[]>("notes_list", { scope: sel.scope, root: rootArg(sel.scope) });
+      setLists((l) => ({ ...l, [sel.scope]: notes }));
+      const meta = notes.find((n) => n.name === sel.name);
+      if (meta) {
+        await load(sel, meta.encrypted);
+      } else {
+        conflictRef.current = null;
+        setConflict(false);
+        savedRef.current = "";
+        setSelected(null);
+        setContent("");
+      }
+    } catch (e) {
+      setError(errText(e));
+    }
   }
 
   async function createNote(scope: NoteScope) {
@@ -269,6 +334,7 @@ export function NotesView({ workspaceRoot, workspaceName, confirm }: Props) {
     const sel = selectedRef.current;
     if (!sel) return;
     await flush();
+    if (conflictRef.current === "pending") return;
     passes.current.delete(keyOf(sel));
     savedRef.current = "";
     setContent("");
@@ -282,6 +348,7 @@ export function NotesView({ workspaceRoot, workspaceName, confirm }: Props) {
     const sel = selectedRef.current;
     if (!sel) return;
     await saveChain.current;
+    if (conflictRef.current === "pending") return;
     setSaveState("saving");
     try {
       const meta = await invoke<NoteMeta>("notes_save", {
@@ -329,10 +396,14 @@ export function NotesView({ workspaceRoot, workspaceName, confirm }: Props) {
       return;
     }
     await flush();
+    if (conflictRef.current === "pending") {
+      setNameDraft(sel.name);
+      return;
+    }
     try {
       const meta = await invoke<NoteMeta>("notes_rename", {
         scope: sel.scope,
-        root: rootArg(sel.scope),
+        root: workspaceRoot,
         from: sel.name,
         to,
       });
@@ -347,6 +418,9 @@ export function NotesView({ workspaceRoot, workspaceName, confirm }: Props) {
       setSelected(next);
       setNameDraft(meta.name);
       setError(null);
+      // The rename may have rewritten references inside this note.
+      if (!meta.encrypted) await load(next, false);
+      await refresh(sel.scope === "global" ? "workspace" : "global");
     } catch (e) {
       setError(errText(e));
       setNameDraft(sel.name);
@@ -655,6 +729,14 @@ export function NotesView({ workspaceRoot, workspaceName, confirm }: Props) {
             {error && (
               <div className="notes-error" onClick={() => setError(null)}>
                 {error}
+              </div>
+            )}
+
+            {conflict && (
+              <div className="notes-error notes-conflict">
+                <span>This note changed on disk (maybe an agent edited it). Your last edits are not saved.</span>
+                <button onClick={() => void resolveConflict("disk")}>Load disk version</button>
+                <button onClick={() => void resolveConflict("mine")}>Keep mine</button>
               </div>
             )}
 
