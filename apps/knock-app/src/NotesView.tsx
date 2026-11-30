@@ -124,11 +124,7 @@ export function NotesView({ workspaceRoot, workspaceName, confirm }: Props) {
 
   useEffect(() => {
     const id = window.setInterval(() => setNow(Date.now()), 60_000);
-    const p = passes.current;
-    return () => {
-      window.clearInterval(id);
-      p.clear();
-    };
+    return () => window.clearInterval(id);
   }, []);
 
   /** Write the open note if it changed. Saves run one at a time. */
@@ -171,6 +167,17 @@ export function NotesView({ workspaceRoot, workspaceName, confirm }: Props) {
 
   // Last chance to save when the view goes away.
   useEffect(() => () => void flush(), [flush]);
+
+  const flushRef = useRef(flush);
+  flushRef.current = flush;
+
+  useEffect(() => {
+    const p = passes.current;
+    return () => {
+      // The passphrases must outlive the last save, or it could not be sealed.
+      void flushRef.current().finally(() => p.clear());
+    };
+  }, []);
 
   const load = useCallback(
     async (sel: Selection, encrypted: boolean) => {
