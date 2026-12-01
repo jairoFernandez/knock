@@ -344,21 +344,19 @@ pub fn extract_cli_archive(archive: &Path, dest_dir: &Path) -> Result<PathBuf> {
     if name.ends_with(".zip") {
         let file = std::fs::File::open(archive)?;
         let mut zip = zip::ZipArchive::new(file).context("open zip")?;
-        for i in 0..zip.len() {
-            let mut entry = zip.by_index(i)?;
-            let out = dest_dir.join(entry.name());
-            if entry.is_dir() {
-                std::fs::create_dir_all(&out).ok();
-            } else {
-                if let Some(p) = out.parent() {
-                    std::fs::create_dir_all(p).ok();
-                }
-                let mut writer = std::fs::File::create(&out)?;
-                std::io::copy(&mut entry, &mut writer)?;
-            }
-        }
-        let bin = dest_dir.join("knock.exe");
-        if bin.is_file() {
+        // Only the binary is written, under a fixed name: the names inside the
+        // archive never decide where a file ends up.
+        let found = (0..zip.len()).find(|&i| {
+            zip.by_index(i).is_ok_and(|e| {
+                e.is_file()
+                    && e.name()
+                        .is_ok_and(|n| n.trim_start_matches("./") == "knock.exe")
+            })
+        });
+        if let Some(i) = found {
+            let bin = dest_dir.join("knock.exe");
+            let mut writer = std::fs::File::create(&bin)?;
+            std::io::copy(&mut zip.by_index(i)?, &mut writer)?;
             return Ok(bin);
         }
     } else if name.ends_with(".tar.gz") || name.ends_with(".tgz") {
@@ -431,6 +429,45 @@ pub fn replace_binary(new_binary: &Path, current: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn write_zip(path: &Path, files: &[(&str, &str)]) {
+        use std::io::Write;
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
+        for (name, body) in files {
+            let opts = zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Deflated);
+            zip.start_file(*name, opts).unwrap();
+            zip.write_all(body.as_bytes()).unwrap();
+        }
+        zip.finish().unwrap();
+    }
+
+    #[test]
+    fn extract_zip_writes_only_the_binary() {
+        let d = tempfile::tempdir().unwrap();
+        let (zip, dest) = (d.path().join("a.zip"), d.path().join("out"));
+        write_zip(
+            &zip,
+            &[
+                ("../evil.exe", "evil"),
+                ("sub/x", "x"),
+                ("knock.exe", "cli"),
+            ],
+        );
+        let bin = extract_cli_archive(&zip, &dest).unwrap();
+        assert_eq!(bin, dest.join("knock.exe"));
+        assert_eq!(std::fs::read_to_string(&bin).unwrap(), "cli");
+        assert!(!d.path().join("evil.exe").exists());
+        assert_eq!(std::fs::read_dir(&dest).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn extract_zip_without_the_binary_fails() {
+        let d = tempfile::tempdir().unwrap();
+        let zip = d.path().join("a.zip");
+        write_zip(&zip, &[("sub/../knock.exe", "cli")]);
+        assert!(extract_cli_archive(&zip, &d.path().join("out")).is_err());
+    }
 
     #[test]
     fn replace_binary_swaps_the_file_and_leaves_no_staging() {

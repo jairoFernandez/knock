@@ -138,7 +138,9 @@ pub fn check(scheme: &AuthScheme, req: &AuthRequest<'_>) -> Result<(), AuthError
             let token = h.strip_prefix("Bearer ").ok_or(AuthError::Invalid)?;
             let mut v = Validation::default();
             v.validate_exp = false;
-            decode::<serde_json::Value>(token, &DecodingKey::from_secret(secret.as_bytes()), &v)
+            let key =
+                DecodingKey::from_secret(secret.as_bytes()).map_err(|_| AuthError::Invalid)?;
+            decode::<serde_json::Value>(token, &key, &v)
                 .map(|_| ())
                 .map_err(|_| AuthError::Invalid)
         }
@@ -165,12 +167,8 @@ pub fn issue_jwt(secret: &str, issuer: &JwtIssuer) -> Result<String, AuthError> 
         exp: now + issuer.ttl_secs,
         extra: issuer.extra_claims.clone(),
     };
-    encode(
-        &Header::default(),
-        &claims,
-        &EncodingKey::from_secret(secret.as_bytes()),
-    )
-    .map_err(|_| AuthError::Invalid)
+    let key = EncodingKey::from_secret(secret.as_bytes()).map_err(|_| AuthError::Invalid)?;
+    encode(&Header::default(), &claims, &key).map_err(|_| AuthError::Invalid)
 }
 
 #[cfg(test)]
