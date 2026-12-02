@@ -145,6 +145,19 @@ pub fn tags(src: &str) -> Vec<String> {
     out
 }
 
+/// Whether `tag` is `filter` or nested under it (`infra/k8s` is under
+/// `infra`), ignoring case and a leading `#`.
+pub fn tag_matches(tag: &str, filter: &str) -> bool {
+    let (tag, filter) = (
+        tag.to_lowercase(),
+        filter.trim_start_matches('#').to_lowercase(),
+    );
+    tag == filter
+        || tag
+            .strip_prefix(&filter)
+            .is_some_and(|r| r.starts_with('/'))
+}
+
 /// Text of the `# ATX` headings.
 pub fn headings(src: &str) -> Vec<String> {
     let scan = scan(src);
@@ -434,6 +447,14 @@ mod tests {
         let src = "# Title\n#infra text #a/b #123 x#no `#code` https://x.io/#frag [[N#h]] #Infra";
         assert_eq!(tags(src), ["infra", "a/b"]);
         assert_eq!(headings(src), ["Title"]);
+    }
+
+    #[test]
+    fn nested_tags_match_their_parents() {
+        assert!(tag_matches("Infra/k8s", "#infra"));
+        assert!(tag_matches("infra", "INFRA"));
+        assert!(!tag_matches("infrastructure", "infra"));
+        assert!(!tag_matches("infra", "infra/k8s"));
     }
 
     #[test]

@@ -4,15 +4,19 @@ import DOMPurify from "dompurify";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ConfirmOptions } from "./ConfirmDialog";
 import {
+  buildTagTree,
   filterNotes,
   listContinuation,
   noteStats,
+  notesWithTags,
   relativeTime,
+  tagMatches,
   toggleTask,
   uniqueName,
   validateNoteName,
   type NoteMeta,
   type NoteScope,
+  type TagNode,
 } from "./notesModel";
 import { markdownToHtml } from "./notesMarkdown";
 import { NoteReview, type NoteReviewData } from "./NoteReview";
@@ -26,6 +30,7 @@ import {
   resolveRef,
   sameHeading,
   suggestRefs,
+  type IndexedNote,
   type NotesIndex,
   type RefContext,
   type RefSuggestion,
@@ -63,6 +68,29 @@ const DISK_POLL_MS = 3000;
 const REINDEX_MS = 1000;
 const MIN_PASSPHRASE = 8;
 
+type SidebarMode = "list" | "tags";
+const SIDEBAR_MODE_KEY = "knock.notes.sidebar";
+const UNTAGGED = "\u0000untagged";
+const PRIVATE = "\u0000private";
+
+function storedSidebarMode(): SidebarMode {
+  try {
+    return localStorage.getItem(SIDEBAR_MODE_KEY) === "tags" ? "tags" : "list";
+  } catch {
+    return "list";
+  }
+}
+
+/** Tree pruned to the tags whose path contains `q`, and their ancestors. */
+function pruneTags(nodes: TagNode<IndexedNote>[], q: string): TagNode<IndexedNote>[] {
+  if (!q) return nodes;
+  return nodes.flatMap((n) => {
+    if (n.path.includes(q)) return [n];
+    const children = pruneTags(n.children, q);
+    return children.length ? [{ ...n, children, notes: [] }] : [];
+  });
+}
+
 const keyOf = (s: Selection) => `${s.scope}\u0000${s.name}`;
 
 function renderMarkdown(src: string, index: NotesIndex, from: NoteScope): string {
@@ -94,6 +122,9 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
   const [lists, setLists] = useState<Record<NoteScope, NoteMeta[]>>({ global: [], workspace: [] });
   const [index, setIndex] = useState<NotesIndex>(EMPTY_INDEX);
   const [query, setQuery] = useState("");
+  const [sideMode, setSideMode] = useState<SidebarMode>(storedSidebarMode);
+  const [tagFilter, setTagFilter] = useState<string[]>([]);
+  const [openTags, setOpenTags] = useState<ReadonlySet<string>>(() => new Set());
   const [selected, setSelected] = useState<Selection | null>(null);
   const [content, setContent] = useState("");
   const [locked, setLocked] = useState(false);
@@ -852,6 +883,12 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
       }
       return;
     }
+    const tag = target.closest<HTMLElement>("[data-note-tag]");
+    if (tag) {
+      e.preventDefault();
+      showTag(tag.dataset.noteTag ?? "");
+      return;
+    }
     const ref = target.closest<HTMLElement>("[data-note-ref]");
     if (ref) {
       e.preventDefault();
@@ -965,25 +1002,208 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
     );
   }
 
+  function changeSideMode(mode: SidebarMode) {
+    setSideMode(mode);
+    try {
+      localStorage.setItem(SIDEBAR_MODE_KEY, mode);
+    } catch {
+      // only a convenience
+    }
+  }
+
+  function showTag(tag: string) {
+    const path = tag.replace(/^#/, "").toLowerCase();
+    if (!path) return;
+    changeSideMode("tags");
+    setQuery("");
+    setTagFilter([path]);
+  }
+
+  function toggleTagFilter(path: string, add: boolean) {
+    setTagFilter((f) => {
+      if (!add) return f.length === 1 && f[0] === path ? [] : [path];
+      return f.includes(path) ? f.filter((x) => x !== path) : [...f, path];
+    });
+  }
+
+  function toggleOpen(key: string) {
+    setOpenTags((s) => {
+      const next = new Set(s);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
+  }
+
+  function noteRow(n: { scope: NoteScope; name: string; encrypted: boolean }, depth: number, showScope: boolean) {
+    const active = selected?.scope === n.scope && selected.name === n.name;
+    const modified = lists[n.scope].find((x) => x.name === n.name)?.modified;
+    return (
+      <button
+        key={`${n.scope}:${n.name}`}
+        className={`notes-item${active ? " active" : ""}`}
+        style={depth ? { paddingLeft: 8 + depth * 14 } : undefined}
+        onClick={() => void open({ scope: n.scope, name: n.name }, n.encrypted)}
+        title={`${n.scope === "workspace" ? workspaceName || "Workspace" : "Global"} · ${n.name}`}
+      >
+        <span className="notes-item-name">{n.name}</span>
+        {showScope && n.scope === "workspace" && <span className="notes-item-scope">{workspaceName || "workspace"}</span>}
+        {inbox.some((x) => x.scope === n.scope && x.name === n.name) && (
+          <span className="notes-item-dot" title="Agent changes to review" />
+        )}
+        {n.encrypted && <span className="notes-item-lock">{LOCK_ICON}</span>}
+        {modified !== undefined && <span className="notes-item-time">{relativeTime(modified, now)}</span>}
+      </button>
+    );
+  }
+
+  function tagRow(node: TagNode<IndexedNote>, depth: number, forceOpen: boolean): React.ReactNode {
+    const expandable = node.children.length > 0 || node.notes.length > 0;
+    const isOpen = forceOpen || openTags.has(node.path);
+    return (
+      <div key={node.path}>
+        <div className="notes-tag-row" style={{ paddingLeft: 6 + depth * 14 }}>
+          <button
+            className="notes-tag-caret"
+            disabled={!expandable}
+            onClick={() => toggleOpen(node.path)}
+            aria-label={isOpen ? "Collapse" : "Expand"}
+          >
+            {expandable ? (isOpen ? "▾" : "▸") : ""}
+          </button>
+          <button
+            className="notes-tag-name"
+            onClick={(e) => toggleTagFilter(node.path, e.metaKey || e.ctrlKey || e.shiftKey)}
+            title={`Show notes with #${node.path} (⌘-click to combine)`}
+          >
+            <span className="notes-tag-hash">#</span>
+            {node.label}
+          </button>
+          <span className="notes-tag-count">{node.count}</span>
+        </div>
+        {isOpen && (
+          <>
+            {node.children.map((c) => tagRow(c, depth + 1, forceOpen))}
+            {node.notes.map((n) => noteRow(n, depth + 1, true))}
+          </>
+        )}
+      </div>
+    );
+  }
+
+  function groupRow(key: string, label: string, notes: IndexedNote[], hint: string) {
+    if (notes.length === 0) return null;
+    const isOpen = openTags.has(key);
+    return (
+      <div key={key}>
+        <div className="notes-tag-row notes-tag-group" style={{ paddingLeft: 6 }}>
+          <button className="notes-tag-caret" onClick={() => toggleOpen(key)} aria-label={isOpen ? "Collapse" : "Expand"}>
+            {isOpen ? "▾" : "▸"}
+          </button>
+          <button className="notes-tag-name" onClick={() => toggleOpen(key)} title={hint}>
+            {label}
+          </button>
+          <span className="notes-tag-count">{notes.length}</span>
+        </div>
+        {isOpen && [...notes].sort((a, b) => a.name.localeCompare(b.name)).map((n) => noteRow(n, 1, true))}
+      </div>
+    );
+  }
+
+  function renderTags() {
+    const q = query.trim().replace(/^#/, "").toLowerCase();
+    if (tagFilter.length) {
+      const matches = notesWithTags(index.notes, tagFilter).filter((n) => !q || n.name.toLowerCase().includes(q));
+      const related = new Map<string, { label: string; count: number }>();
+      for (const n of matches) {
+        for (const t of n.tags) {
+          const key = t.toLowerCase();
+          if (tagFilter.some((f) => tagMatches(t, f) || tagMatches(f, t))) continue;
+          const r = related.get(key) ?? { label: t, count: 0 };
+          r.count++;
+          related.set(key, r);
+        }
+      }
+      const more = [...related.entries()].sort((a, b) => b[1].count - a[1].count || a[0].localeCompare(b[0])).slice(0, 12);
+      return (
+        <div className="notes-section">
+          <div className="notes-tag-filter">
+            {tagFilter.map((t) => (
+              <button key={t} className="notes-tag-chip active" onClick={() => toggleTagFilter(t, true)} title="Remove">
+                #{t} <span aria-hidden>×</span>
+              </button>
+            ))}
+            <button className="notes-tag-clear" onClick={() => setTagFilter([])}>
+              All tags
+            </button>
+          </div>
+          {more.length > 0 && (
+            <div className="notes-tag-filter notes-tag-related">
+              {more.map(([key, r]) => (
+                <button key={key} className="notes-tag-chip" onClick={() => toggleTagFilter(key, true)} title="Narrow down">
+                  + #{r.label} <span className="notes-tag-count">{r.count}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          {matches.length === 0 && <div className="notes-empty-list">No notes with these tags</div>}
+          {[...matches].sort((a, b) => a.name.localeCompare(b.name)).map((n) => noteRow(n, 0, true))}
+        </div>
+      );
+    }
+    const tree = pruneTags(buildTagTree(index.notes), q);
+    const untagged = index.notes.filter((n) => !n.encrypted && n.tags.length === 0);
+    const locked = index.notes.filter((n) => n.encrypted);
+    return (
+      <div className="notes-section notes-tags">
+        {tree.length === 0 && (
+          <div className="notes-empty-list">{q ? "No matching tags" : "No tags yet: write #tag in a note"}</div>
+        )}
+        {tree.map((n) => tagRow(n, 0, Boolean(q)))}
+        {!q && (
+          <div className="notes-tag-groups">
+            {groupRow(UNTAGGED, "Untagged", untagged, "Notes without #tags")}
+            {groupRow(PRIVATE, "Private", locked, "Encrypted notes: their tags are not readable")}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   const statusLabel =
     saveState === "saving" ? "Saving…" : saveState === "dirty" ? "Unsaved" : saveState === "error" ? "Save failed" : "Saved";
 
   return (
     <div className="notes-view">
       <aside className="notes-sidebar">
-        <div className="panel-header">Notes</div>
+        <div className="panel-header notes-sidebar-header">
+          <span>Notes</span>
+          <div className="notes-segmented notes-sidebar-mode">
+            <button className={sideMode === "list" ? "active" : ""} onClick={() => changeSideMode("list")}>
+              List
+            </button>
+            <button className={sideMode === "tags" ? "active" : ""} onClick={() => changeSideMode("tags")}>
+              Tags
+            </button>
+          </div>
+        </div>
         <div className="notes-search">
           <input
             className="kube-input"
-            placeholder="Search notes or #tag"
+            placeholder={sideMode === "tags" ? (tagFilter.length ? "Filter these notes" : "Find a tag") : "Search notes or #tag"}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
         </div>
         <div className="notes-sections">
-          {renderInbox()}
-          {renderSection("global", "Global")}
-          {workspaceRoot && renderSection("workspace", workspaceName || "Workspace")}
+          {sideMode === "tags" ? (
+            renderTags()
+          ) : (
+            <>
+              {renderInbox()}
+              {renderSection("global", "Global")}
+              {workspaceRoot && renderSection("workspace", workspaceName || "Workspace")}
+            </>
+          )}
         </div>
       </aside>
 

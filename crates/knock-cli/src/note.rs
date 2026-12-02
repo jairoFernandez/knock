@@ -17,9 +17,18 @@ pub enum NoteCmd {
         /// `workspace` or `global` (default: both)
         #[arg(long)]
         scope: Option<String>,
-        /// Only notes with this #tag
+        /// Only notes with this #tag or one nested under it
         #[arg(long)]
         tag: Option<String>,
+        /// Machine-readable output
+        #[arg(long)]
+        json: bool,
+    },
+    /// Tags in use, with how many notes have each
+    Tags {
+        /// `workspace` or `global` (default: both)
+        #[arg(long)]
+        scope: Option<String>,
         /// Machine-readable output
         #[arg(long)]
         json: bool,
@@ -242,6 +251,15 @@ pub fn run(cmd: NoteCmd) -> Result<()> {
                     line.push_str(&format!("  #{t}"));
                 }
                 println!("{line}");
+            }
+        }
+        NoteCmd::Tags { scope, json } => {
+            let tags = vault()?.tags(scope_opt(scope)?)?;
+            if json {
+                return print_json(&tags);
+            }
+            for t in tags {
+                println!("#{}  {}", t.tag, t.notes);
             }
         }
         NoteCmd::Read { name, scope, json } => {

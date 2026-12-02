@@ -121,3 +121,84 @@ export function listContinuation(line: string): { prefix: string } | { clear: tr
   const marker = num !== undefined ? `${Number(num) + 1}${delim}` : bullet;
   return { prefix: `${lead}${marker}${gap}${task ? "[ ] " : ""}` };
 }
+
+/** Mirrors `knock_core::note_refs::tag_matches`: `infra/k8s` is under `infra`. */
+export function tagMatches(tag: string, filter: string): boolean {
+  const t = tag.toLowerCase();
+  const f = filter.replace(/^#/, "").toLowerCase();
+  return t === f || t.startsWith(f + "/");
+}
+
+export interface TaggedNote {
+  scope: NoteScope;
+  name: string;
+  encrypted: boolean;
+  tags: readonly string[];
+}
+
+export interface TagNode<T extends TaggedNote = TaggedNote> {
+  /** Last segment, as most notes spell it. */
+  label: string;
+  /** Full path in lower case: the key to filter and expand by. */
+  path: string;
+  /** Notes with this tag or one nested under it. */
+  count: number;
+  children: TagNode<T>[];
+  /** Notes tagged exactly with this path. */
+  notes: T[];
+}
+
+/**
+ * The `#a/b` tags of the notes as a tree. A note can sit in several branches.
+ * Encrypted notes are left out: their tags are not readable.
+ */
+export function buildTagTree<T extends TaggedNote>(notes: readonly T[]): TagNode<T>[] {
+  interface Draft {
+    spellings: Map<string, number>;
+    children: Map<string, Draft>;
+    notes: T[];
+    under: Set<T>;
+  }
+  const draft = (): Draft => ({ spellings: new Map(), children: new Map(), notes: [], under: new Set() });
+  const root = draft();
+  for (const note of notes) {
+    if (note.encrypted) continue;
+    const seen = new Set<string>();
+    for (const tag of note.tags) {
+      const key = tag.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const parts = tag.split("/").filter(Boolean);
+      let node = root;
+      parts.forEach((part, i) => {
+        const k = part.toLowerCase();
+        let next = node.children.get(k);
+        if (!next) node.children.set(k, (next = draft()));
+        next.spellings.set(part, (next.spellings.get(part) ?? 0) + 1);
+        next.under.add(note);
+        if (i === parts.length - 1 && !next.notes.includes(note)) next.notes.push(note);
+        node = next;
+      });
+    }
+  }
+  const finish = (d: Draft, prefix: string): TagNode<T>[] =>
+    [...d.children.entries()]
+      .map(([key, c]) => {
+        const path = prefix ? `${prefix}/${key}` : key;
+        const label = [...c.spellings.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0][0];
+        return {
+          label,
+          path,
+          count: c.under.size,
+          children: finish(c, path),
+          notes: [...c.notes].sort((a, b) => a.name.localeCompare(b.name)),
+        };
+      })
+      .sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: "base" }));
+  return finish(root, "");
+}
+
+/** Notes that have every tag in `filters` (or one nested under it). */
+export function notesWithTags<T extends { tags: readonly string[] }>(notes: readonly T[], filters: readonly string[]): T[] {
+  return notes.filter((n) => filters.every((f) => n.tags.some((t) => tagMatches(t, f))));
+}

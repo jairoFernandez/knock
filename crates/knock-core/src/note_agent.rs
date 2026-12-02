@@ -17,6 +17,7 @@ use crate::workspace::Workspace;
 use regex::Regex;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
+use std::collections::HashMap;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
@@ -27,6 +28,12 @@ const MAX_SNIPPET_CHARS: usize = 200;
 pub const GLOBAL_DENIED: &str =
     "global notes are not shared with agents; the user can allow it in \
 the Knock app (Agents) or by running `knock note access global on` in a terminal";
+
+#[derive(Debug, Serialize, PartialEq)]
+pub struct TagCount {
+    pub tag: String,
+    pub notes: usize,
+}
 
 #[derive(Debug, Serialize)]
 pub struct Summary {
@@ -338,17 +345,26 @@ impl Vault {
             .ok_or_else(|| NoteError::NotFound(name.to_string()))
     }
 
+    /// Tags in use, most used first, spelled as most notes spell them.
+    pub fn tags(&self, scope: Option<Scope>) -> Result<Vec<TagCount>, NoteError> {
+        self.check_scope(scope)?;
+        let graph = self.graph()?;
+        Ok(tag_counts(
+            graph
+                .entries()
+                .iter()
+                .filter(|e| scope.is_none_or(|s| s == e.id.scope))
+                .flat_map(|e| e.tags.iter().map(String::as_str)),
+        ))
+    }
+
     pub fn list(&self, scope: Option<Scope>, tag: Option<&str>) -> Result<Vec<Summary>, NoteError> {
         self.check_scope(scope)?;
-        let tag = tag.map(|t| t.trim_start_matches('#').to_lowercase());
         self.graph()?
             .entries()
             .iter()
             .filter(|e| scope.is_none_or(|s| s == e.id.scope))
-            .filter(|e| {
-                tag.as_ref()
-                    .is_none_or(|t| e.tags.iter().any(|x| x.to_lowercase() == *t))
-            })
+            .filter(|e| tag.is_none_or(|t| e.tags.iter().any(|x| note_refs::tag_matches(x, t))))
             .map(|e| {
                 Ok(Summary {
                     scope: e.id.scope,
@@ -463,10 +479,18 @@ impl Vault {
         }
         let mut text = m.content.trim().to_string();
         let known = note_refs::tags(&text);
+        // `Kubernetes` when the notes already say `kubernetes`: one tag, not two.
+        let existing = self.tags(None)?;
+        let spelled = |t: String| {
+            existing
+                .iter()
+                .find(|e| e.tag.to_lowercase() == t.to_lowercase())
+                .map_or(t, |e| e.tag.clone())
+        };
         let tags: Vec<String> = m
             .tags
             .iter()
-            .map(|t| t.trim().trim_start_matches('#').replace(' ', "-"))
+            .map(|t| spelled(t.trim().trim_start_matches('#').replace(' ', "-")))
             .filter(|t| !t.is_empty() && !known.iter().any(|k| k.eq_ignore_ascii_case(t)))
             .map(|t| format!("#{t}"))
             .collect();
@@ -744,6 +768,31 @@ fn reject_symlinks(dir: &Path) -> Result<(), NoteError> {
     Ok(())
 }
 
+fn tag_counts<'a>(tags: impl Iterator<Item = &'a str>) -> Vec<TagCount> {
+    let mut by_key: HashMap<String, HashMap<&'a str, usize>> = HashMap::new();
+    for t in tags {
+        *by_key
+            .entry(t.to_lowercase())
+            .or_default()
+            .entry(t)
+            .or_default() += 1;
+    }
+    let mut out: Vec<TagCount> = by_key
+        .into_values()
+        .map(|spellings| {
+            let notes = spellings.values().sum();
+            let tag = spellings
+                .into_iter()
+                .max_by(|a, b| a.1.cmp(&b.1).then(b.0.cmp(a.0)))
+                .map(|(t, _)| t.to_string())
+                .unwrap_or_default();
+            TagCount { tag, notes }
+        })
+        .collect();
+    out.sort_by(|a, b| b.notes.cmp(&a.notes).then_with(|| a.tag.cmp(&b.tag)));
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -975,6 +1024,38 @@ mod tests {
         assert_eq!(note_name(&"x".repeat(200)).len(), 80);
         let (_d, v) = vault(false);
         assert!(v.remember(&memory("???", "x")).is_err());
+    }
+
+    #[test]
+    fn tags_are_counted_and_reused_with_their_spelling() {
+        let (_d, v) = vault(true);
+        put(&v, "A", "#kubernetes #infra/k8s");
+        put(&v, "B", "#Kubernetes #kubernetes");
+        put(&v, "C", "#kubernetes");
+        let tags = v.tags(None).unwrap();
+        assert_eq!(
+            tags,
+            [
+                TagCount {
+                    tag: "kubernetes".into(),
+                    notes: 3
+                },
+                TagCount {
+                    tag: "infra/k8s".into(),
+                    notes: 1
+                },
+            ]
+        );
+        assert_eq!(v.list(None, Some("#INFRA")).unwrap()[0].name, "A");
+
+        let mut m = memory("Pods", "notes on pods");
+        m.tags = vec!["KUBERNETES".into(), "new tag".into()];
+        m.new = true;
+        let Remembered::Saved(w) = v.remember(&m).unwrap() else {
+            panic!("expected a new note");
+        };
+        let text = v.read(&w.name, Some(w.scope)).unwrap().content;
+        assert!(text.ends_with("#kubernetes #new-tag\n"), "{text}");
     }
 
     #[test]

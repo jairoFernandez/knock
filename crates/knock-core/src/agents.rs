@@ -22,7 +22,7 @@ requests, flows and environments stored as TOML and versioned with git.
   - `knock import curl '<curl command>'` — turn a curl into a request file.
   - `knock env use <name>` / `knock env show` — switch environment.
   - `knock mock serve` — serve the `[mock]` responses as a local API.
-  - `knock note recall|remember|list|read|search|links|write|append|rename` — the user's notes.
+  - `knock note recall|remember|list|tags|read|search|links|write|append|rename` — the user's notes.
 
 Output is redacted: tokens, passwords, cookies and values that only exist in
 `environments/*.local.toml` show as `[redacted:<name>]`. Do not try to read or

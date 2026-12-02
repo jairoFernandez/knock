@@ -58,3 +58,20 @@ test("references work in tables and without a resolver", () => {
   const html = markdownToHtml("| a |\n|---|\n| [[A\\|x]] |");
   assert.match(html, /data-note-ref="A\|x">x</);
 });
+
+test("remote images become links; data images stay", () => {
+  const html = markdownToHtml('![a "b"](https://e.com/x.png?q=1) ![](http://e.com/y.png) ![d](data:image/png;base64,AA)');
+  assert.match(html, /<a href="https:\/\/e\.com\/x\.png\?q=1" class="note-remote-image">a &quot;b&quot;<\/a>/);
+  assert.match(html, /class="note-remote-image">http:\/\/e\.com\/y\.png<\/a>/);
+  assert.match(html, /<img src="data:image\/png;base64,AA" alt="d">/);
+  assert.equal(html.match(/<img/g).length, 1);
+});
+
+test("#tags become links, like the ones the index finds", () => {
+  const html = markdownToHtml("# Title\n\n#infra text #a/b/ #123 x#no `#code` https://x.io/#frag [[N#h]] (#diseño-2) &#39;");
+  assert.match(html, /<h1[^>]*>Title<\/h1>/);
+  const tags = [...html.matchAll(/data-note-tag="([^"]+)">#([^<]+)</g)].map((m) => m[1]);
+  assert.deepEqual(tags, ["infra", "a/b", "diseño-2"]);
+  assert.match(html, /<code>#code<\/code>/);
+  assert.match(html, /data-note-ref="N#h"/);
+});

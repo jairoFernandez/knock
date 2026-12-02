@@ -87,3 +87,28 @@ test("filterNotes matches tags when the query starts with #", () => {
   assert.deepEqual(names("#infra"), ["a"]);
   assert.deepEqual(names("c# t"), ["C# tips"]);
 });
+
+test("tags nest under their parents, ignoring case", async () => {
+  const { tagMatches, buildTagTree, notesWithTags } = await import("../.test-dist/src/notesModel.js");
+  assert.ok(tagMatches("Infra/K8s", "#infra"));
+  assert.ok(!tagMatches("infrastructure", "infra"));
+  assert.ok(!tagMatches("infra", "infra/k8s"));
+
+  const n = (name, tags, encrypted = false) => ({ scope: "global", name, tags, encrypted });
+  const notes = [
+    n("Pods", ["infra/k8s", "Infra"]),
+    n("DNS", ["infra"]),
+    n("Draft", []),
+    n("Secret", ["infra"], true),
+    n("Ingress", ["infra/K8s", "infra/k8s"]),
+  ];
+  const tree = buildTagTree(notes);
+  assert.deepEqual(tree.map((t) => [t.label, t.path, t.count]), [["infra", "infra", 3]]);
+  assert.deepEqual(tree[0].notes.map((x) => x.name), ["DNS", "Pods"]);
+  const k8s = tree[0].children[0];
+  assert.deepEqual([k8s.path, k8s.count, k8s.notes.map((x) => x.name)], ["infra/k8s", 2, ["Ingress", "Pods"]]);
+
+  assert.deepEqual(notesWithTags(notes, ["infra"]).map((x) => x.name), ["Pods", "DNS", "Secret", "Ingress"]);
+  assert.deepEqual(notesWithTags(notes, ["infra", "#infra/k8s"]).map((x) => x.name), ["Pods", "Ingress"]);
+  assert.deepEqual(notesWithTags(notes, []).length, 5);
+});

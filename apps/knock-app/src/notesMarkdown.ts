@@ -75,6 +75,18 @@ function codeBlock({ text, lang }: Tokens.Code): string {
   );
 }
 
+/** Remote images are not loaded (see the CSP): just opening a note would tell
+ *  that server about it, with whatever was put in the URL. Shown as a link. */
+function image({ href, text }: Tokens.Image): string {
+  if (/^data:image\//i.test(href)) return `<img src="${escapeHtml(href)}" alt="${escapeHtml(text)}">`;
+  return `<a href="${escapeHtml(href)}" class="note-remote-image">${escapeHtml(text || href)}</a>`;
+}
+
+// Mirrors `knock_core::note_refs::tags`: `#` after the start, a space, `(` or
+// `,`; letters, digits, `_`, `-` and `/`; at least one letter.
+const TAG_START = /(^|[\s(,])#[\p{L}\p{N}_\-/]*\p{L}/u;
+const TAG = /^#([\p{L}\p{N}_\-/]+)/u;
+
 /** Kind of target of a reference; shown as a CSS class. */
 export type RefKindResolver = (inner: string) => string;
 
@@ -84,7 +96,7 @@ let resolveKind: RefKindResolver = () => "note";
 const notesMarked = new Marked(
   { gfm: true },
   {
-    renderer: { code: codeBlock },
+    renderer: { code: codeBlock, image },
     extensions: [
       {
         name: "secret",
@@ -100,6 +112,24 @@ const notesMarked = new Marked(
         },
         renderer(token) {
           return inlineSecret(String(token.text ?? ""));
+        },
+      },
+      {
+        name: "noteTag",
+        level: "inline",
+        start(src: string) {
+          const m = TAG_START.exec(src);
+          return m ? m.index + m[1].length : undefined;
+        },
+        tokenizer(src: string) {
+          const m = TAG.exec(src);
+          const tag = m?.[1].replace(/\/+$/, "");
+          if (m && tag && /\p{L}/u.test(tag)) return { type: "noteTag", raw: "#" + tag, text: tag };
+          return undefined;
+        },
+        renderer(token) {
+          const tag = escapeHtml(String(token.text ?? ""));
+          return `<a href="#" class="note-tag" data-note-tag="${tag}">#${tag}</a>`;
         },
       },
       {
