@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from "react";
 import type { KV } from "./types";
 import { TemplatedInput } from "./TemplatedInput";
 import { hintFor, valuesFor, type KeyHint } from "./headerHints";
+import { t } from "./i18n";
 
 interface Props {
   rows: KV[];
@@ -47,12 +48,12 @@ export function KVTable({ rows, vars, keyPlaceholder, valuePlaceholder, hints, o
   return (
     <div className="kv-table">
       <div className="kv-header">
-        <div>Name</div>
-        <div>Value</div>
+        <div>{t("Name")}</div>
+        <div>{t("Value")}</div>
         <div></div>
       </div>
       {rows.length === 0 && (
-        <div className="kv-empty">No entries yet.</div>
+        <div className="kv-empty">{t("No entries yet.")}</div>
       )}
       {rows.map((row, idx) => {
         const values = hints ? valuesFor(hints, row.key) : [];
@@ -62,7 +63,7 @@ export function KVTable({ rows, vars, keyPlaceholder, valuePlaceholder, hints, o
           <input
             className="kv-key"
             value={row.key}
-            placeholder={keyPlaceholder ?? "name"}
+            placeholder={t(keyPlaceholder ?? "name")}
             onChange={(e) => update(idx, { key: e.target.value })}
             list={hints ? listId : undefined}
             spellCheck={false}
@@ -72,7 +73,7 @@ export function KVTable({ rows, vars, keyPlaceholder, valuePlaceholder, hints, o
             value={row.value}
             onChange={(v) => update(idx, { value: v })}
             vars={vars}
-            placeholder={(hints && hintFor(hints, row.key)?.value) ?? valuePlaceholder ?? "value"}
+            placeholder={(hints && hintFor(hints, row.key)?.value) ?? (valuePlaceholder ? t(valuePlaceholder) : t("value"))}
             list={values.length > 0 ? valueListId : undefined}
             monospace
           />
@@ -80,12 +81,12 @@ export function KVTable({ rows, vars, keyPlaceholder, valuePlaceholder, hints, o
             <>
               <datalist id={valueListId}>
                 {values.map((h) => (
-                  <option key={h.value} value={h.value} label={h.description} />
+                  <option key={h.value} value={h.value} label={t(h.description)} />
                 ))}
               </datalist>
               <button
                 className="kv-value-toggle"
-                title="Suggested values"
+                title={t("Suggested values")}
                 onMouseDown={(e) => e.stopPropagation()}
                 onClick={() => setMenuFor(menuFor === idx ? null : idx)}
               >
@@ -103,7 +104,7 @@ export function KVTable({ rows, vars, keyPlaceholder, valuePlaceholder, hints, o
                       }}
                     >
                       <span className="kv-value-option-value">{h.value}</span>
-                      <span className="kv-value-option-desc">{h.description}</span>
+                      <span className="kv-value-option-desc">{t(h.description)}</span>
                     </button>
                   ))}
                 </div>
@@ -111,7 +112,7 @@ export function KVTable({ rows, vars, keyPlaceholder, valuePlaceholder, hints, o
             </>
           )}
           </div>
-          <button className="kv-remove" onClick={() => remove(idx)} title="Remove">
+          <button className="kv-remove" onClick={() => remove(idx)} title={t("Remove")}>
             ×
           </button>
         </div>
@@ -126,7 +127,7 @@ export function KVTable({ rows, vars, keyPlaceholder, valuePlaceholder, hints, o
       )}
       <div className="kv-actions">
         <button className="kv-add" onClick={add}>
-          + Add row
+          {t("+ Add row")}
         </button>
         {hints && (
           <select
@@ -137,10 +138,10 @@ export function KVTable({ rows, vars, keyPlaceholder, valuePlaceholder, hints, o
               if (h) addHint(h);
             }}
           >
-            <option value="">+ Common…</option>
+            <option value="">{t("+ Common…")}</option>
             {hints.map((h, i) => (
               <option key={i} value={i}>
-                {h.key}: {h.value} — {h.description}
+                {h.key}: {h.value} — {t(h.description)}
               </option>
             ))}
           </select>

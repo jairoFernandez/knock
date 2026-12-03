@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
+import { t } from "./i18n";
 import { relativeTime, type NoteScope } from "./notesModel";
 import { authorsLabel, maskSecrets, type PendingReview } from "./noteRefs";
 import { diffLines } from "./tools/DiffTool";
@@ -66,24 +67,27 @@ export function NoteReview({ scope, root, name, pending, revision, now, onApprov
         )
       : [];
 
+  const authors = authorsLabel(pending) === "an agent" ? t("an agent") : authorsLabel(pending);
+  const rel = relativeTime(pending.last_at, now);
+
   return (
     <div className="notes-review">
       <div className="notes-review-bar">
         <span>
-          <strong>{pending.created ? "Written" : "Changed"}</strong> by {authorsLabel(pending)} ·{" "}
-          {relativeTime(pending.last_at, now)} · not reviewed
+          <strong>{pending.created ? t("Written") : t("Changed")}</strong> {t("by {authors}", { authors })} ·{" "}
+          {rel === "now" ? t("now") : rel} · {t("not reviewed")}
         </span>
-        <button onClick={() => setOpen((o) => !o)}>{open ? "Hide changes" : "View changes"}</button>
+        <button onClick={() => setOpen((o) => !o)}>{open ? t("Hide changes") : t("View changes")}</button>
         <button disabled={busy} onClick={() => void run(onDiscard)}>
-          Discard
+          {t("Discard")}
         </button>
         <button className="primary" disabled={busy} onClick={() => void run(() => onApprove(pending.upto))}>
-          Approve
+          {t("Approve")}
         </button>
       </div>
       {open && data && (
         <>
-          {data.editedSince && <div className="notes-review-hint">Includes your own edits made afterwards.</div>}
+          {data.editedSince && <div className="notes-review-hint">{t("Includes your own edits made afterwards.")}</div>}
           <div className="notes-review-diff">
             {lines.map((l, i) => (
               <div key={i} className={`diff-line diff-${l.kind}`}>

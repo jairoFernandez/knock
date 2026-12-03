@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { writeClipboard } from "./clipboard";
+import { t } from "./i18n";
 
 import { HashTool } from "./tools/HashTool";
 import { HmacTool } from "./tools/HmacTool";
@@ -43,13 +44,13 @@ export function ToolsPanel({ tool, onClose, onNavigate }: Props) {
   return (
     <div className="panel tools-panel">
       <div className="panel-header tools-header">
-        <span>{def?.title ?? tool}</span>
+        <span>{def ? t(def.title) : tool}</span>
         <div className="tools-header-actions">
           {tool !== "dashboard" && (
             <button
               className="tools-close"
               onClick={() => setHelpOpen((v) => !v)}
-              title="Help"
+              title={t("Help")}
             >
               <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
                 <circle cx="6" cy="6" r="5" stroke="currentColor" strokeWidth="1.2" />
@@ -61,7 +62,7 @@ export function ToolsPanel({ tool, onClose, onNavigate }: Props) {
           <button
             className="tools-close"
             onClick={onClose}
-            title="Close panel"
+            title={t("Close panel")}
           >
             <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
               <path d="M2 2 L10 10 M10 2 L2 10" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
@@ -72,8 +73,8 @@ export function ToolsPanel({ tool, onClose, onNavigate }: Props) {
       <div className="tools-body">
         {helpOpen && def && (
           <div className="tools-help">
-            <strong>{def.title}</strong>
-            <p>{def.description}</p>
+            <strong>{t(def.title)}</strong>
+            <p>{t(def.description)}</p>
           </div>
         )}
         {tool === "dashboard" && <ToolsDashboard onOpen={onNavigate} />}
@@ -173,16 +174,16 @@ function HistoryList({
   return (
     <details className="tools-history">
       <summary>
-        <span>History ({history.entries.length})</span>
+        <span>{t("History ({count})", { count: history.entries.length })}</span>
         <button
           className="tools-copy"
           onClick={(e) => {
             e.preventDefault();
             history.clear();
           }}
-          title="Clear history"
+          title={t("Clear history")}
         >
-          Clear
+          {t("Clear")}
         </button>
       </summary>
       <ul className="tools-history-list">
@@ -200,7 +201,7 @@ function HistoryList({
             <button
               className="tools-history-remove"
               onClick={() => history.remove(e.at)}
-              title="Remove"
+              title={t("Remove")}
             >
               ×
             </button>
@@ -238,7 +239,7 @@ function Base64Tool() {
         return new TextDecoder().decode(bytes);
       }
     } catch (e) {
-      return `Error: ${String(e)}`;
+      return t("Error: {error}", { error: String(e) });
     }
   }, [text, mode]);
 
@@ -246,23 +247,23 @@ function Base64Tool() {
     <>
       <div className="tools-tabs">
         <button className={mode === "encode" ? "active" : ""} onClick={() => setMode("encode")}>
-          Encode
+          {t("Encode")}
         </button>
         <button className={mode === "decode" ? "active" : ""} onClick={() => setMode("decode")}>
-          Decode
+          {t("Decode")}
         </button>
       </div>
-      <label className="tools-label">Input</label>
+      <label className="tools-label">{t("Input")}</label>
       <textarea
         className="tools-textarea"
         value={text}
         onChange={(e) => setText(e.target.value)}
         onBlur={() => history.push(mode, text)}
-        placeholder={mode === "encode" ? "Plain text" : "Base64 string"}
+        placeholder={mode === "encode" ? t("Plain text") : t("Base64 string")}
         spellCheck={false}
       />
       <div className="tools-output-header">
-        <span>Output</span>
+        <span>{t("Output")}</span>
         <CopyButton text={output} />
       </div>
       <textarea className="tools-textarea tools-output" value={output} readOnly spellCheck={false} />
@@ -284,7 +285,7 @@ function UrlTool() {
     try {
       return mode === "encode" ? encodeURIComponent(text) : decodeURIComponent(text);
     } catch (e) {
-      return `Error: ${String(e)}`;
+      return t("Error: {error}", { error: String(e) });
     }
   }, [text, mode]);
 
@@ -292,13 +293,13 @@ function UrlTool() {
     <>
       <div className="tools-tabs">
         <button className={mode === "encode" ? "active" : ""} onClick={() => setMode("encode")}>
-          Encode
+          {t("Encode")}
         </button>
         <button className={mode === "decode" ? "active" : ""} onClick={() => setMode("decode")}>
-          Decode
+          {t("Decode")}
         </button>
       </div>
-      <label className="tools-label">Input</label>
+      <label className="tools-label">{t("Input")}</label>
       <textarea
         className="tools-textarea"
         value={text}
@@ -307,7 +308,7 @@ function UrlTool() {
         spellCheck={false}
       />
       <div className="tools-output-header">
-        <span>Output</span>
+        <span>{t("Output")}</span>
         <CopyButton text={output} />
       </div>
       <textarea className="tools-textarea tools-output" value={output} readOnly spellCheck={false} />
@@ -385,7 +386,7 @@ function RandomTool() {
       <div className="tools-tabs tools-tabs-wrap">
         {(["uuid", "uuidv7", "hex", "base64", "string"] as RandomMode[]).map((m) => (
           <button key={m} className={mode === m ? "active" : ""} onClick={() => setMode(m)}>
-            {m}
+            {t(m)}
           </button>
         ))}
       </div>
@@ -399,7 +400,7 @@ function RandomTool() {
                 setOpts({ ...DEFAULT_CHAR_OPTS, ...p.opts });
               }}
             >
-              {p.label}
+              {t(p.label)}
             </button>
           ))}
         </div>
@@ -407,7 +408,7 @@ function RandomTool() {
       {mode !== "uuid" && mode !== "uuidv7" && (
         <div className="tools-row">
           <label className="tools-label" style={{ flex: 1 }}>
-            {mode === "string" ? "Length (chars)" : "Length (bytes)"}
+            {mode === "string" ? t("Length (chars)") : t("Length (bytes)")}
           </label>
           <input
             type="number"
@@ -424,25 +425,25 @@ function RandomTool() {
           <div className="tools-row tools-row-wrap">
             <label className="tools-checkbox">
               <input type="checkbox" checked={opts.upper} onChange={(e) => setOpt("upper", e.target.checked)} />
-              Uppercase (A-Z)
+              {t("Uppercase (A-Z)")}
             </label>
             <label className="tools-checkbox">
               <input type="checkbox" checked={opts.lower} onChange={(e) => setOpt("lower", e.target.checked)} />
-              Lowercase (a-z)
+              {t("Lowercase (a-z)")}
             </label>
             <label className="tools-checkbox">
               <input type="checkbox" checked={opts.digits} onChange={(e) => setOpt("digits", e.target.checked)} />
-              Digits (0-9)
+              {t("Digits (0-9)")}
             </label>
             <label className="tools-checkbox">
               <input type="checkbox" checked={opts.symbols} onChange={(e) => setOpt("symbols", e.target.checked)} />
-              Symbols
+              {t("Symbols")}
             </label>
           </div>
           {opts.symbols && (
             <div className="tools-row">
               <label className="tools-label" style={{ flex: 1 }}>
-                Symbol set
+                {t("Symbol set")}
               </label>
               <input
                 type="text"
@@ -452,32 +453,32 @@ function RandomTool() {
                 spellCheck={false}
                 style={{ fontFamily: "ui-monospace, monospace" }}
               />
-              <button onClick={() => setOpt("symbolSet", DEFAULT_SYMBOLS)} title="Reset symbol set">
+              <button onClick={() => setOpt("symbolSet", DEFAULT_SYMBOLS)} title={t("Reset symbol set")}>
                 ↺
               </button>
             </div>
           )}
           <div className="tools-row">
             <label className="tools-label" style={{ flex: 1 }}>
-              Extra chars
+              {t("Extra chars")}
             </label>
             <input
               type="text"
               className="tools-input"
               value={opts.extra}
               onChange={(e) => setOpt("extra", e.target.value)}
-              placeholder="e.g. ñáé"
+              placeholder={t("e.g. ñáé")}
               spellCheck={false}
             />
           </div>
           <div className="tools-row tools-row-wrap">
-            <label className="tools-checkbox" title={`Removes ${AMBIGUOUS}`}>
+            <label className="tools-checkbox" title={t("Removes {chars}", { chars: AMBIGUOUS })}>
               <input
                 type="checkbox"
                 checked={opts.excludeAmbiguous}
                 onChange={(e) => setOpt("excludeAmbiguous", e.target.checked)}
               />
-              Exclude ambiguous (0 O l 1 I |)
+              {t("Exclude ambiguous (0 O l 1 I |)")}
             </label>
             <label className="tools-checkbox">
               <input
@@ -485,19 +486,19 @@ function RandomTool() {
                 checked={opts.requireEach}
                 onChange={(e) => setOpt("requireEach", e.target.checked)}
               />
-              At least one of each selected type
+              {t("At least one of each selected type")}
             </label>
           </div>
           <div className="tools-hint">
             {charset && charset.all.length > 0
-              ? `${charset.all.length} possible chars · ~${Math.floor(length * Math.log2(charset.all.length))} bits of entropy`
-              : "Select at least one character type."}
+              ? t("{count} possible chars · ~{bits} bits of entropy", { count: charset.all.length, bits: Math.floor(length * Math.log2(charset.all.length)) })
+              : t("Select at least one character type.")}
           </div>
         </>
       )}
       <div className="tools-row">
         <label className="tools-label" style={{ flex: 1 }}>
-          How many
+          {t("How many")}
         </label>
         <input
           type="number"
@@ -509,11 +510,11 @@ function RandomTool() {
         />
       </div>
       <button className="tools-generate" onClick={generate}>
-        Generate
+        {t("Generate")}
       </button>
       {error && <div className="tools-error">{error}</div>}
       <div className="tools-output-header">
-        <span>Output</span>
+        <span>{t("Output")}</span>
         <CopyButton text={output} />
       </div>
       <textarea
@@ -556,7 +557,7 @@ function randomIndex(n: number): number {
 
 function randomString(length: number, o: CharOpts): string {
   const { groups, all } = buildCharset(o);
-  if (!all) throw new Error("Select at least one character type.");
+  if (!all) throw new Error(t("Select at least one character type."));
   const chars = Array.from(all);
   const out: string[] = [];
   if (o.requireEach && length >= groups.length) {
@@ -639,41 +640,41 @@ function DateTool() {
     <>
       <div className="tools-row">
         <label className="tools-label" style={{ flex: 1 }}>
-          Now
+          {t("Now")}
         </label>
         <button
           className="tools-copy"
           onClick={() => setInput(String(Math.floor(nowMs / 1000)))}
         >
-          Use now
+          {t("Use now")}
         </button>
       </div>
       <div className="tools-date-grid">
-        <span>Epoch (s)</span>
+        <span>{t("Epoch (s)")}</span>
         <span className="tools-mono">{Math.floor(nowMs / 1000)}</span>
-        <span>Epoch (ms)</span>
+        <span>{t("Epoch (ms)")}</span>
         <span className="tools-mono">{nowMs}</span>
         <span>ISO 8601</span>
         <span className="tools-mono">{new Date(nowMs).toISOString()}</span>
       </div>
-      <label className="tools-label">Input (epoch s/ms or any date string)</label>
+      <label className="tools-label">{t("Input (epoch s/ms or any date string)")}</label>
       <input
         type="text"
         className="tools-input"
         value={input}
         onChange={(e) => setInput(e.target.value)}
         onBlur={() => history.push("date", input)}
-        placeholder="1700000000 or 2026-05-16T12:00:00Z"
+        placeholder={t("1700000000 or 2026-05-16T12:00:00Z")}
         spellCheck={false}
       />
       {input && parsed && (
         <div className="tools-date-grid">
-          <span>Epoch (s)</span>
+          <span>{t("Epoch (s)")}</span>
           <span className="tools-mono">
             {Math.floor(parsed.ms / 1000)}
             <CopyInline text={String(Math.floor(parsed.ms / 1000))} />
           </span>
-          <span>Epoch (ms)</span>
+          <span>{t("Epoch (ms)")}</span>
           <span className="tools-mono">
             {parsed.ms}
             <CopyInline text={String(parsed.ms)} />
@@ -683,15 +684,15 @@ function DateTool() {
             {new Date(parsed.ms).toISOString()}
             <CopyInline text={new Date(parsed.ms).toISOString()} />
           </span>
-          <span>Local</span>
+          <span>{t("Local")}</span>
           <span className="tools-mono">{new Date(parsed.ms).toLocaleString()}</span>
           <span>UTC</span>
           <span className="tools-mono">{new Date(parsed.ms).toUTCString()}</span>
-          <span>Relative</span>
+          <span>{t("Relative")}</span>
           <span className="tools-mono">{relTime(parsed.ms)}</span>
         </div>
       )}
-      {input && !parsed && <div className="tools-error">Could not parse date</div>}
+      {input && !parsed && <div className="tools-error">{t("Could not parse date")}</div>}
       <HistoryList history={history} onPick={setInput} />
     </>
   );
@@ -729,9 +730,9 @@ function CopyButton({ text }: { text: string }) {
           /* ignore */
         }
       }}
-      title="Copy to clipboard"
+      title={t("Copy to clipboard")}
     >
-      {copied ? "Copied" : "Copy"}
+      {copied ? t("Copied") : t("Copy")}
     </button>
   );
 }
@@ -747,7 +748,7 @@ function CopyInline({ text }: { text: string }) {
           /* ignore */
         }
       }}
-      title="Copy"
+      title={t("Copy")}
     >
       ⧉
     </button>
@@ -769,10 +770,10 @@ function relTime(ms: number): string {
   for (const [size, label] of units) {
     if (abs >= size) {
       const n = Math.floor(abs / size);
-      return past ? `${n}${label} ago` : `in ${n}${label}`;
+      return past ? t("{n}{unit} ago", { n, unit: label }) : t("in {n}{unit}", { n, unit: label });
     }
   }
-  return "just now";
+  return t("just now");
 }
 
 function padBase64(s: string): string {

@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { t } from "../i18n";
 import { CopyInline, HistoryList, useHistory, usePersistedField } from "./shared";
 
 export function UrlParserTool() {
@@ -44,41 +45,41 @@ export function UrlParserTool() {
       {parsed && !("error" in parsed) && (
         <>
           <div className="tools-date-grid">
-            <span>Protocol</span>
+            <span>{t("Protocol")}</span>
             <span className="tools-mono">{parsed.protocol}</span>
-            <span>Origin</span>
+            <span>{t("Origin")}</span>
             <span className="tools-mono">
               {parsed.origin}
               <CopyInline text={parsed.origin} />
             </span>
             {parsed.username && (
               <>
-                <span>User</span>
+                <span>{t("User")}</span>
                 <span className="tools-mono">{parsed.username}</span>
               </>
             )}
             {parsed.password && (
               <>
-                <span>Pass</span>
+                <span>{t("Pass")}</span>
                 <span className="tools-mono">{parsed.password}</span>
               </>
             )}
-            <span>Hostname</span>
+            <span>{t("Hostname")}</span>
             <span className="tools-mono">{parsed.hostname}</span>
             {parsed.port && (
               <>
-                <span>Port</span>
+                <span>{t("Port")}</span>
                 <span className="tools-mono">{parsed.port}</span>
               </>
             )}
-            <span>Path</span>
+            <span>{t("Path")}</span>
             <span className="tools-mono">
               {parsed.pathname}
               <CopyInline text={parsed.pathname} />
             </span>
             {parsed.hash && (
               <>
-                <span>Fragment</span>
+                <span>{t("Fragment")}</span>
                 <span className="tools-mono">{parsed.hash}</span>
               </>
             )}
@@ -86,13 +87,13 @@ export function UrlParserTool() {
           {parsed.params.length > 0 && (
             <>
               <div className="tools-output-header">
-                <span>Query params</span>
+                <span>{t("Query params")}</span>
               </div>
               <table className="tools-table">
                 <thead>
                   <tr>
-                    <th>Key</th>
-                    <th>Value</th>
+                    <th>{t("Key")}</th>
+                    <th>{t("Value")}</th>
                   </tr>
                 </thead>
                 <tbody>

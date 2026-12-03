@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { t } from "../i18n";
 import { CopyButton, HistoryList, useHistory, usePersistedField } from "./shared";
 
 type Mode = "curl-to-toml" | "toml-to-curl";
@@ -14,7 +15,7 @@ export function CurlTool() {
       if (mode === "curl-to-toml") return curlToToml(input);
       return tomlToCurl(input);
     } catch (e) {
-      return `Error: ${String(e)}`;
+      return t("Error: {error}", { error: String(e) });
     }
   }, [input, mode]);
 
@@ -27,7 +28,7 @@ export function CurlTool() {
           </button>
         ))}
       </div>
-      <label className="tools-label">Input</label>
+      <label className="tools-label">{t("Input")}</label>
       <textarea
         className="tools-textarea tools-textarea-tall"
         value={input}
@@ -37,7 +38,7 @@ export function CurlTool() {
         spellCheck={false}
       />
       <div className="tools-output-header">
-        <span>Knock request (TOML)</span>
+        <span>{t("Knock request (TOML)")}</span>
         <CopyButton text={output} />
       </div>
       <textarea className="tools-textarea tools-output tools-textarea-tall" value={output} readOnly spellCheck={false} />

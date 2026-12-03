@@ -9,6 +9,7 @@ import {
   verifyJwt,
   type VerifyResult,
 } from "../security/jwt";
+import { t } from "../i18n";
 import { algSpec, generateKeyPair, JWT_ALGS, KEY_PAIR_KINDS, type GeneratedKeyPair } from "../security/keys";
 import {
   CopyButton,
@@ -38,10 +39,10 @@ export function JwtTool() {
     <>
       <div className="tools-tabs">
         <button className={mode === "decode" ? "active" : ""} onClick={() => setMode("decode")}>
-          Decode &amp; verify
+          {t("Decode & verify")}
         </button>
         <button className={mode === "build" ? "active" : ""} onClick={() => setMode("build")}>
-          Build &amp; sign
+          {t("Build & sign")}
         </button>
       </div>
       {mode === "decode" ? (
@@ -67,8 +68,8 @@ export function JwtTool() {
           setSecret={setSecret}
           secretIsBase64={secretIsBase64}
           setSecretIsBase64={setSecretIsBase64}
-          onVerify={(t, pub) => {
-            setToken(t);
+          onVerify={(tok, pub) => {
+            setToken(tok);
             if (pub) setPublicKey(pub);
             setMode("decode");
           }}
@@ -171,9 +172,9 @@ function JwtDecoder({
 
   return (
     <>
-      <label className="tools-label">Token</label>
+      <label className="tools-label">{t("Token")}</label>
       <ColorizedTokenView token={token} onChange={setToken} onBlur={() => history.push("jwt", token)} />
-      {decoded && !decoded.ok && <div className="tools-error">{decoded.error}</div>}
+      {decoded && !decoded.ok && <div className="tools-error">{t(decoded.error)}</div>}
 
       {jwt && (
         <>
@@ -184,7 +185,7 @@ function JwtDecoder({
               {isHmac ? (
                 <>
                   <div className="tools-output-header">
-                    <span>Secret to verify</span>
+                    <span>{t("Secret to verify")}</span>
                     <label className="tools-checkbox">
                       <input
                         type="checkbox"
@@ -199,19 +200,19 @@ function JwtDecoder({
                     className="tools-input"
                     value={secret}
                     onChange={(e) => setSecret(e.target.value)}
-                    placeholder="HMAC secret (kept in memory only)"
+                    placeholder={t("HMAC secret (kept in memory only)")}
                     spellCheck={false}
                     autoComplete="off"
                   />
                 </>
               ) : (
                 <>
-                  <label className="tools-label">Public key to verify</label>
+                  <label className="tools-label">{t("Public key to verify")}</label>
                   <textarea
                     className="tools-textarea sec-key-input"
                     value={publicKey}
                     onChange={(e) => setPublicKey(e.target.value)}
-                    placeholder={"PEM (-----BEGIN PUBLIC KEY-----), certificate, JWK or JWKS ({\"keys\": [...]})"}
+                    placeholder={t("PEM (-----BEGIN PUBLIC KEY-----), certificate, JWK or JWKS ({\"keys\": [...]})")}
                     spellCheck={false}
                   />
                 </>
@@ -220,13 +221,13 @@ function JwtDecoder({
           )}
 
           <div className="tools-output-header tools-section-header header-color">
-            <span>Header {jwt.alg ? `· ${jwt.alg}` : ""}</span>
+            <span>{t("Header")} {jwt.alg ? `· ${jwt.alg}` : ""}</span>
             <CopyButton text={jwt.headerText} />
           </div>
           <ClaimsTable obj={jwt.header} now={now} />
 
           <div className="tools-output-header tools-section-header payload-color">
-            <span>Payload</span>
+            <span>{t("Payload")}</span>
             <CopyButton text={jwt.payload ? JSON.stringify(jwt.payload, null, 2) : jwt.payloadText} />
           </div>
           {jwt.payload ? (
@@ -237,29 +238,29 @@ function JwtDecoder({
 
           <div className="tools-output-header">
             <span>
-              Security audit <SeveritySummary findings={findings} />
+              {t("Security audit")} <SeveritySummary findings={findings} />
             </span>
           </div>
-          <FindingsList findings={findings} empty="No security issues detected." />
+          <FindingsList findings={findings} empty={t("No security issues detected.")} />
 
           {jwt.payload && (
             <>
               <div className="tools-output-header">
-                <span>Server-side checks</span>
+                <span>{t("Server-side checks")}</span>
               </div>
               <div className="sec-expect-inputs">
                 <input
                   className="tools-input"
                   value={expIss}
                   onChange={(e) => setExpIss(e.target.value)}
-                  placeholder="Expected issuer (iss)"
+                  placeholder={t("Expected issuer (iss)")}
                   spellCheck={false}
                 />
                 <input
                   className="tools-input"
                   value={expAud}
                   onChange={(e) => setExpAud(e.target.value)}
-                  placeholder="Expected audience (aud)"
+                  placeholder={t("Expected audience (aud)")}
                   spellCheck={false}
                 />
               </div>
@@ -268,7 +269,7 @@ function JwtDecoder({
                   {expectations.map((r) => (
                     <li key={r.claim} className={r.ok ? "ok" : "fail"}>
                       <span>{r.ok ? "✓" : "✗"}</span>
-                      <code>{r.claim}</code> {r.message}
+                      <code>{r.claim}</code> {t(r.message)}
                     </li>
                   ))}
                 </ul>
@@ -285,7 +286,7 @@ function JwtDecoder({
               )
             }
           >
-            Edit &amp; re-sign…
+            {t("Edit & re-sign…")}
           </button>
         </>
       )}
@@ -303,9 +304,9 @@ function VerifyBadge({ result, cracked }: { result: VerifyResult | null; cracked
   return (
     <div className={`sec-verify sec-verify-${tone}`}>
       <span className="sec-verify-icon">{icon}</span>
-      <span>{result.message}</span>
+      <span>{t(result.message)}</span>
       {cracked !== null && result.status !== "valid" && (
-        <span className="sec-verify-note">signed with the public secret "{cracked}"</span>
+        <span className="sec-verify-note">{t('signed with the public secret "{secret}"', { secret: cracked })}</span>
       )}
     </div>
   );
@@ -325,18 +326,18 @@ function formatClaimValue(key: string, value: unknown, now: number): { text: str
 
 function ClaimsTable({ obj, now }: { obj: Record<string, unknown>; now: number }) {
   const entries = Object.entries(obj);
-  if (entries.length === 0) return <div className="tools-hint">(empty)</div>;
+  if (entries.length === 0) return <div className="tools-hint">{t("(empty)")}</div>;
   return (
     <div className="sec-claims">
       {entries.map(([k, v]) => {
         const f = formatClaimValue(k, v, now);
         return (
-          <div key={k} className="sec-claim" title={CLAIM_DOCS[k]}>
+          <div key={k} className="sec-claim" title={CLAIM_DOCS[k] ? t(CLAIM_DOCS[k]) : undefined}>
             <code className="sec-claim-key">{k}</code>
             <div className="sec-claim-body">
               <span className={`sec-claim-value ${f.tone ?? ""}`}>{f.text}</span>
               {f.hint && <span className={`sec-claim-hint ${f.tone ?? ""}`}>{f.hint}</span>}
-              {CLAIM_DOCS[k] && <span className="sec-claim-doc">{CLAIM_DOCS[k]}</span>}
+              {CLAIM_DOCS[k] && <span className="sec-claim-doc">{t(CLAIM_DOCS[k])}</span>}
             </div>
           </div>
         );
@@ -412,9 +413,9 @@ function JwtBuilder({
     let active = true;
     const id = window.setTimeout(() => {
       signJwt(headerText, payloadText, { secret, secretIsBase64, keyText: privateKey })
-        .then((t) => {
+        .then((tok) => {
           if (!active) return;
-          setOutput(t);
+          setOutput(tok);
           setError(null);
         })
         .catch((e: Error) => {
@@ -465,7 +466,7 @@ function JwtBuilder({
 
   return (
     <>
-      <label className="tools-label">Algorithm</label>
+      <label className="tools-label">{t("Algorithm")}</label>
       <div className="tools-tabs tools-tabs-wrap sec-alg-tabs">
         {JWT_ALGS.map((a) => (
           <button key={a} className={alg === a ? "active" : ""} onClick={() => setAlg(a)}>
@@ -475,30 +476,30 @@ function JwtBuilder({
       </div>
 
       <div className="tools-output-header tools-section-header header-color">
-        <span>Header</span>
+        <span>{t("Header")}</span>
         <CopyButton text={headerText} />
       </div>
       <HighlightedJsonEditor value={headerText} onChange={setHeaderText} className="jwt-header-editor" />
-      {!header.ok && <div className="tools-error">Header: {header.error}</div>}
+      {!header.ok && <div className="tools-error">{t("Header: {error}", { error: header.error })}</div>}
 
       <div className="tools-output-header tools-section-header payload-color">
-        <span>Payload</span>
+        <span>{t("Payload")}</span>
         <CopyButton text={payloadText} />
       </div>
       <HighlightedJsonEditor value={payloadText} onChange={setPayloadText} className="jwt-payload-editor" />
-      {!payload.ok && <div className="tools-error">Payload: {payload.error}</div>}
+      {!payload.ok && <div className="tools-error">{t("Payload: {error}", { error: payload.error })}</div>}
       <div className="tools-date-actions">
-        <button onClick={() => patchPayload({ iat: nowSec })}>iat = now</button>
+        <button onClick={() => patchPayload({ iat: nowSec })}>{t("iat = now")}</button>
         <button onClick={() => patchPayload({ exp: nowSec + 900 })}>exp = +15m</button>
         <button onClick={() => patchPayload({ exp: nowSec + 3600 })}>exp = +1h</button>
         <button onClick={() => patchPayload({ exp: nowSec + 86400 })}>exp = +1d</button>
-        <button onClick={() => patchPayload({ nbf: nowSec })}>nbf = now</button>
+        <button onClick={() => patchPayload({ nbf: nowSec })}>{t("nbf = now")}</button>
       </div>
 
       {spec?.family === "hmac" && (
         <>
           <div className="tools-output-header">
-            <span>Secret</span>
+            <span>{t("Secret")}</span>
             <label className="tools-checkbox">
               <input type="checkbox" checked={secretIsBase64} onChange={(e) => setSecretIsBase64(e.target.checked)} />
               base64
@@ -509,7 +510,7 @@ function JwtBuilder({
             className="tools-input"
             value={secret}
             onChange={(e) => setSecret(e.target.value)}
-            placeholder={`At least ${spec.hashBytes} random bytes`}
+            placeholder={t("At least {count} random bytes", { count: spec.hashBytes ?? 32 })}
             spellCheck={false}
             autoComplete="off"
           />
@@ -518,9 +519,9 @@ function JwtBuilder({
       {spec && spec.family !== "hmac" && spec.family !== "none" && (
         <>
           <div className="tools-output-header">
-            <span>Private key</span>
+            <span>{t("Private key")}</span>
             <button className="tools-copy" onClick={generate} disabled={busy}>
-              {busy ? "Generating…" : "Generate key pair"}
+              {busy ? t("Generating…") : t("Generate key pair")}
             </button>
           </div>
           <textarea
@@ -530,13 +531,13 @@ function JwtBuilder({
               setPrivateKey(e.target.value);
               setGenerated(null);
             }}
-            placeholder="-----BEGIN PRIVATE KEY----- (PKCS#8, PKCS#1, SEC1) or a private JWK"
+            placeholder={t("-----BEGIN PRIVATE KEY----- (PKCS#8, PKCS#1, SEC1) or a private JWK")}
             spellCheck={false}
           />
           {generated && (
             <div className="sec-generated">
               <div className="tools-output-header">
-                <span>Public key · kid {generated.kid.slice(0, 10)}…</span>
+                <span>{t("Public key · kid {kid}…", { kid: generated.kid.slice(0, 10) })}</span>
                 <span className="tools-row">
                   <CopyButton text={generated.publicPem} />
                 </span>
@@ -550,22 +551,22 @@ function JwtBuilder({
           )}
         </>
       )}
-      {!spec && alg && <div className="tools-error">Unsupported alg "{alg}"</div>}
+      {!spec && alg && <div className="tools-error">{t('Unsupported alg "{alg}"', { alg })}</div>}
       {spec?.family === "none" && (
-        <div className="tools-warning">alg none produces an unsigned token. Only use it to test that servers reject it.</div>
+        <div className="tools-warning">{t("alg none produces an unsigned token. Only use it to test that servers reject it.")}</div>
       )}
 
       <div className="tools-output-header">
-        <span>Signed token</span>
+        <span>{t("Signed token")}</span>
         <CopyButton text={output} />
       </div>
-      {error ? <div className="tools-error">{error}</div> : <pre className="tools-pre sec-token-out">{output}</pre>}
+      {error ? <div className="tools-error">{t(error)}</div> : <pre className="tools-pre sec-token-out">{output}</pre>}
       {output && (
         <button className="tools-generate" onClick={() => onVerify(output, generated?.publicPem)}>
-          Verify in decoder →
+          {t("Verify in decoder →")}
         </button>
       )}
-      <LocalOnlyNote>Secrets and private keys stay in memory only — they are never saved.</LocalOnlyNote>
+      <LocalOnlyNote>{t("Secrets and private keys stay in memory only — they are never saved.")}</LocalOnlyNote>
       <KeyKindsHint />
     </>
   );
@@ -574,7 +575,7 @@ function JwtBuilder({
 function KeyKindsHint() {
   return (
     <div className="tools-hint">
-      Key pairs: {KEY_PAIR_KINDS.map((k) => k.label).join(" · ")}. Generated with WebCrypto on this device.
+      {t("Key pairs: {kinds}. Generated with WebCrypto on this device.", { kinds: KEY_PAIR_KINDS.map((k) => k.label).join(" · ") })}
     </div>
   );
 }
@@ -625,7 +626,7 @@ function ColorizedTokenView({
         onChange={(e) => onChange(e.target.value)}
         onBlur={onBlur}
         onScroll={syncScroll}
-        placeholder="Paste a JWT (eyJhbGciOi…) or a Bearer header value"
+        placeholder={t("Paste a JWT (eyJhbGciOi…) or a Bearer header value")}
         spellCheck={false}
       />
     </div>

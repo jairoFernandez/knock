@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { FileEntry } from "./types";
+import { t } from "./i18n";
 
 interface Props {
   root: string;
@@ -116,7 +117,7 @@ export function FileBrowser({ root, selected, onSelect, refreshToken }: Props) {
   return (
     <div className="tree">
       {renderNode(tree, 0, selected, collapsed, toggle, onSelect)}
-      {entries.length === 0 && <div className="empty">No files.</div>}
+      {entries.length === 0 && <div className="empty">{t("No files.")}</div>}
     </div>
   );
 }

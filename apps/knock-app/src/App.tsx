@@ -31,6 +31,7 @@ import { Statusbar, SCALE_STEP, clampScale } from "./Statusbar";
 import { OpenApiImportModal } from "./OpenApiImportModal";
 import { OpenApiView } from "./OpenApiView";
 import { MockView } from "./MockView";
+import { t, useLanguage } from "./i18n";
 import { BottomTerminalDock } from "./BottomTerminalDock";
 import { terminalStore, type KubeTerminalSpawnArgs } from "./kubeTerminalStore";
 import { dockRowHeight } from "./terminalLayout";
@@ -135,6 +136,10 @@ function collectChildBases(
 }
 
 export function App() {
+  const language = useLanguage();
+  useEffect(() => {
+    document.documentElement.lang = language;
+  }, [language]);
   const [workspace, setWorkspace] = useState<WorkspaceInfo | null>(null);
   const [envs, setEnvs] = useState<string[]>([]);
   const [envVars, setEnvVars] = useState<KV[]>([]);
@@ -777,7 +782,7 @@ export function App() {
             setViewIdx({});
             setError(null);
           }}
-          title="Back to dashboard"
+          title={t("Back to dashboard")}
         >
           <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
             <path d="M9 3 L5 7 L9 11" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
@@ -790,9 +795,9 @@ export function App() {
             setShowNew(true);
           }}
         >
-          New…
+          {t("New…")}
         </button>
-        <button onClick={() => openWorkspace("primary")}>Open…</button>
+        <button onClick={() => openWorkspace("primary")}>{t("Open…")}</button>
         <div className="ws-tabs">
           {openTabs.map((root) => {
             const isActive = workspace?.root === root;
@@ -820,7 +825,7 @@ export function App() {
                 <span className="ws-tab-label">{label}</span>
                 <button
                   className="ws-tab-close"
-                  title="Close tab"
+                  title={t("Close tab")}
                   onClick={(ev) => {
                     ev.stopPropagation();
                     const next = dedupe(openTabs.filter((r) => r !== root));
@@ -868,7 +873,7 @@ export function App() {
             <button
               className="ws-tab-add"
               data-tauri-drag-region="false"
-              title="Open another workspace"
+              title={t("Open another workspace")}
               onClick={async () => {
                 if (showTabPicker) {
                   setShowTabPicker(false);
@@ -893,9 +898,9 @@ export function App() {
                 />
                 <div className="tab-picker">
                   <div className="tab-picker-section">
-                    <div className="tab-picker-label">Recent workspaces</div>
+                    <div className="tab-picker-label">{t("Recent workspaces")}</div>
                     {tabRecents.filter((r) => r.root !== workspace?.root && !openTabs.includes(r.root)).length === 0 && (
-                      <div className="tab-picker-empty">No more recents</div>
+                      <div className="tab-picker-empty">{t("No more recents")}</div>
                     )}
                     {tabRecents
                       .filter((r) => r.root !== workspace?.root && !openTabs.includes(r.root))
@@ -925,7 +930,7 @@ export function App() {
                       openWorkspace("secondary");
                     }}
                   >
-                    Open folder…
+                    {t("Open folder…")}
                   </button>
                   <button
                     className="tab-picker-item action"
@@ -935,7 +940,7 @@ export function App() {
                       setShowNew(true);
                     }}
                   >
-                    New workspace…
+                    {t("New workspace…")}
                   </button>
                 </div>
               </>
@@ -948,9 +953,9 @@ export function App() {
             className="env-select"
             value={workspace.activeEnv ?? ""}
             onChange={(e) => changeEnv(e.target.value)}
-            title="Active environment"
+            title={t("Active environment")}
           >
-            {!workspace.activeEnv && <option value="">— env —</option>}
+            {!workspace.activeEnv && <option value="">{t("— env —")}</option>}
             {envs.map((name) => (
               <option key={name} value={name}>
                 {name}
@@ -970,34 +975,34 @@ export function App() {
         {projectMode === "workspace" && globalMode === "requests" && (
           <>
             <div className="panel-header sidebar-header">
-              <span>Workspace</span>
+              <span>{t("Workspace")}</span>
               <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
-                <div className="sidebar-view-toggle" role="group" aria-label="Requests view">
+                <div className="sidebar-view-toggle" role="group" aria-label={t("Requests view")}>
                   <button
                     className={treeView !== "tree" ? "active" : ""}
-                    title="Flat list grouped by collection (like Postman)"
+                    title={t("Flat list grouped by collection (like Postman)")}
                     onClick={() => setTreeView("flat")}
                   >
-                    List
+                    {t("List")}
                   </button>
                   <button
                     className={treeView === "tree" ? "active" : ""}
-                    title="Folder structure"
+                    title={t("Folder structure")}
                     onClick={() => setTreeView("tree")}
                   >
-                    Tree
+                    {t("Tree")}
                   </button>
                 </div>
                 <button
                   className="sidebar-add"
-                  title="Import OpenAPI spec"
+                  title={t("Import OpenAPI spec")}
                   onClick={() => setShowOpenApiImport(true)}
                 >
                   ❖
                 </button>
                 <button
                   className="sidebar-add"
-                  title="New request / fragment / flow / environment"
+                  title={t("New request / fragment / flow / environment")}
                   onClick={() => setShowNewEntry("request")}
                 >
                   +
@@ -1016,9 +1021,9 @@ export function App() {
                 onDelete={async (path) => {
                   if (!workspace) return;
                   const ok = await confirm({
-                    title: "Delete file",
-                    message: `Delete ${path}? This cannot be undone.`,
-                    confirmLabel: "Delete",
+                    title: t("Delete file"),
+                    message: t("Delete {path}? This cannot be undone.", { path }),
+                    confirmLabel: t("Delete"),
                   });
                   if (!ok) return;
                   try {
@@ -1197,9 +1202,9 @@ export function App() {
                 onDeleteFolder={async (path) => {
                   if (!workspace) return;
                   const ok = await confirm({
-                    title: "Delete folder",
-                    message: `Delete folder ${path} and all its contents? This cannot be undone.`,
-                    confirmLabel: "Delete folder",
+                    title: t("Delete folder"),
+                    message: t("Delete folder {path} and all its contents? This cannot be undone.", { path }),
+                    confirmLabel: t("Delete folder"),
                   });
                   if (!ok) return;
                   try {
@@ -1220,7 +1225,7 @@ export function App() {
         )}
         {projectMode === "files" && globalMode === "requests" && workspace && (
           <>
-            <div className="panel-header">Files</div>
+            <div className="panel-header">{t("Files")}</div>
             <FileBrowser
               root={workspace.root}
               selected={selected}
@@ -1231,7 +1236,7 @@ export function App() {
         )}
         {projectMode === "git" && globalMode === "requests" && workspace && (
           <>
-            <div className="panel-header">Git</div>
+            <div className="panel-header">{t("Git")}</div>
             <GitPanel
               root={workspace.root}
               onOpenFile={(rel) => {
@@ -1243,9 +1248,9 @@ export function App() {
         )}
         {globalMode === "kube" && (
           <>
-            <div className="panel-header">Kubeconfigs</div>
+            <div className="panel-header">{t("Kubeconfigs")}</div>
             <div className="kube-sidebar-hint">
-              Encrypted with a passphrase (Argon2id + AES-256-GCM). Stored locally per user.
+              {t("Encrypted with a passphrase (Argon2id + AES-256-GCM). Stored locally per user.")}
             </div>
           </>
         )}
@@ -1286,7 +1291,7 @@ export function App() {
             onTreeChanged={() => refreshTree(workspace.root)}
           />
         )}
-        {globalMode === "requests" && projectMode !== "mock" && !selected && <div className="empty">Select a request from the tree.</div>}
+        {globalMode === "requests" && projectMode !== "mock" && !selected && <div className="empty">{t("Select a request from the tree.")}</div>}
         {globalMode === "requests" && projectMode !== "mock" && selected && isRequest && form && (
           <RequestEditor
             form={form}
@@ -1311,15 +1316,15 @@ export function App() {
               <span>{selected}{rawDirty && <span className="dirty-mark"> •</span>}</span>
               <div className="raw-actions">
                 {rawSavedAt && !rawDirty && (
-                  <span className="raw-saved">saved</span>
+                  <span className="raw-saved">{t("saved")}</span>
                 )}
                 <button
                   className="primary"
                   onClick={saveRaw}
                   disabled={!rawDirty}
-                  title="Save (Ctrl+S)"
+                  title={t("Save (Ctrl+S)")}
                 >
-                  Save
+                  {t("Save")}
                 </button>
               </div>
             </div>
@@ -1344,11 +1349,11 @@ export function App() {
 
       {globalMode === "requests" && !isNotesMode && (
       <div className="panel response-panel">
-        <div className="panel-header">Response</div>
+        <div className="panel-header">{t("Response")}</div>
         {error && <div className="error">{error}</div>}
         {!error && !currentResponse && (
           <div className="empty">
-            {isRequest ? "Hit Send to fire the request." : "Open a request to send it."}
+            {isRequest ? t("Hit Send to fire the request.") : t("Open a request to send it.")}
           </div>
         )}
         {currentResponse && (
@@ -1364,9 +1369,9 @@ export function App() {
             onClearHistory={async () => {
               if (!selected) return;
               const ok = await confirm({
-                title: "Clear history",
-                message: "Clear all stored runs for this request?",
-                confirmLabel: "Clear",
+                title: t("Clear history"),
+                message: t("Clear all stored runs for this request?"),
+                confirmLabel: t("Clear"),
               });
               if (!ok) return;
               try {

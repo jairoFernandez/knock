@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { t } from "../i18n";
 import { CopyButton, HistoryList, escapeHtml, useHistory, usePersistedField } from "./shared";
 
 const FLAG_KEYS = ["g", "i", "m", "s", "u", "y"] as const;
@@ -52,7 +53,7 @@ export function RegexTool() {
 
   return (
     <>
-      <label className="tools-label">Pattern</label>
+      <label className="tools-label">{t("Pattern")}</label>
       <input
         type="text"
         className="tools-input"
@@ -75,7 +76,7 @@ export function RegexTool() {
         ))}
       </div>
       {error && <div className="tools-error">{error}</div>}
-      <label className="tools-label">Test string</label>
+      <label className="tools-label">{t("Test string")}</label>
       <textarea
         className="tools-textarea"
         value={text}
@@ -83,7 +84,7 @@ export function RegexTool() {
         spellCheck={false}
       />
       <div className="tools-output-header">
-        <span>Matches ({matches.length})</span>
+        <span>{t("Matches ({count})", { count: matches.length })}</span>
       </div>
       <pre
         className="tools-pre"
@@ -96,7 +97,7 @@ export function RegexTool() {
               <strong>#{i + 1}</strong> @ {m.index}: <code>{m[0]}</code>
               {m.length > 1 && (
                 <span className="tools-match-groups">
-                  groups: {m.slice(1).map((g, gi) => (
+                  {t("groups:")} {m.slice(1).map((g, gi) => (
                     <code key={gi}>{g}</code>
                   ))}
                 </span>
@@ -105,7 +106,7 @@ export function RegexTool() {
           ))}
         </ul>
       )}
-      <label className="tools-label">Replacement</label>
+      <label className="tools-label">{t("Replacement")}</label>
       <input
         type="text"
         className="tools-input"
@@ -115,7 +116,7 @@ export function RegexTool() {
         spellCheck={false}
       />
       <div className="tools-output-header">
-        <span>Replaced</span>
+        <span>{t("Replaced")}</span>
         <CopyButton text={replaced} />
       </div>
       <pre className="tools-pre">{replaced}</pre>

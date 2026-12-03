@@ -5,6 +5,8 @@ import { AboutModal } from "./AboutModal";
 import { AgentsModal } from "./AgentsModal";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { syncCli, type CliStatus } from "./cliSync";
+import { t } from "./i18n";
+import { SettingsModal } from "./SettingsModal";
 
 interface Props {
   workspaceRoot?: string | null;
@@ -15,6 +17,8 @@ interface Props {
   onScaleChange?: (v: number) => void;
   onOpenShell?: () => void;
 }
+
+const IS_MAC_UI = typeof navigator !== "undefined" && /mac/i.test(navigator.platform || navigator.userAgent);
 
 export const SCALE_MIN = 0.7;
 export const SCALE_MAX = 1.8;
@@ -28,23 +32,23 @@ export function clampScale(v: number): number {
 function ZoomControl({ scale, onChange }: { scale: number; onChange: (v: number) => void }) {
   const pct = Math.round(scale * 100);
   return (
-    <div className="statusbar-item zoom" title="UI text size (Cmd/Ctrl +/-/0)">
+    <div className="statusbar-item zoom" title={t("UI text size (Cmd/Ctrl +/-/0)")}>
       <button
         className="zoom-btn"
         onClick={() => onChange(clampScale(scale - SCALE_STEP))}
         disabled={scale <= SCALE_MIN + 1e-3}
-        aria-label="Decrease text size"
+        aria-label={t("Decrease text size")}
       >−</button>
       <button
         className="zoom-pct"
         onClick={() => onChange(1)}
-        title="Reset to 100%"
+        title={t("Reset to 100%")}
       >{pct}%</button>
       <button
         className="zoom-btn"
         onClick={() => onChange(clampScale(scale + SCALE_STEP))}
         disabled={scale >= SCALE_MAX - 1e-3}
-        aria-label="Increase text size"
+        aria-label={t("Increase text size")}
       >+</button>
     </div>
   );
@@ -207,9 +211,9 @@ function UpdateBadge() {
     return (
       <span
         className="statusbar-item update up-to-date"
-        title={`knock ${status.current} is up to date.`}
+        title={t("knock {version} is up to date.", { version: status.current })}
       >
-        ✓ up to date
+        ✓ {t("up to date")}
       </span>
     );
   }
@@ -219,37 +223,39 @@ function UpdateBadge() {
     switch (phase) {
       case "downloading":
         return percent === null
-          ? "downloading…"
-          : `downloading ${percent}%`;
+          ? t("downloading…")
+          : t("downloading {percent}%", { percent });
       case "installing":
-        return "installing…";
+        return t("installing…");
       case "installed":
-        return "restart to finish";
+        return t("restart to finish");
       case "handoff":
-        return "installer opened";
+        return t("installer opened");
       case "error":
         return failedStage === "install"
-          ? "install failed — open installer"
-          : "update failed — retry";
+          ? t("install failed — open installer")
+          : t("update failed — retry");
       default:
-        return `${status.latest} available`;
+        return t("{version} available", { version: status.latest });
     }
   })();
   const title = (() => {
     switch (phase) {
       case "downloading":
       case "installing":
-        return `Installing knock ${status.latest}. Keep the app open.`;
+        return t("Installing knock {version}. Keep the app open.", { version: status.latest });
       case "installed":
-        return `knock ${status.latest} is installed${installedTo ? ` at ${installedTo}` : ""}. Click to restart.`;
+        return installedTo
+          ? t("knock {version} is installed at {path}. Click to restart.", { version: status.latest, path: installedTo })
+          : t("knock {version} is installed. Click to restart.", { version: status.latest });
       case "handoff":
-        return "The system installer is open — finish there, then restart this app.";
+        return t("The system installer is open — finish there, then restart this app.");
       case "error":
         return failedStage === "install"
-          ? `Could not install the update here: ${error ?? "unknown error"}\nClick to run the install script in a terminal instead.`
-          : `Update failed: ${error ?? "unknown error"}\nClick to try again.`;
+          ? t("Could not install the update here: {error}\nClick to run the install script in a terminal instead.", { error: error ?? t("unknown error") })
+          : t("Update failed: {error}\nClick to try again.", { error: error ?? t("unknown error") });
       default:
-        return `Update from ${status.current} to ${status.latest}. Click to download and install it.`;
+        return t("Update from {current} to {latest}. Click to download and install it.", { current: status.current, latest: status.latest });
     }
   })();
   const onClick = (() => {
@@ -274,10 +280,14 @@ function UpdateBadge() {
       </button>
       {askRestart && (
         <ConfirmDialog
-          title="Update installed"
-          message={`knock ${status.latest} is ready${installedTo ? ` at ${installedTo}` : ""}. Restart now to use it?`}
-          confirmLabel="Restart now"
-          cancelLabel="Later"
+          title={t("Update installed")}
+          message={
+            installedTo
+              ? t("knock {version} is ready at {path}. Restart now to use it?", { version: status.latest, path: installedTo })
+              : t("knock {version} is ready. Restart now to use it?", { version: status.latest })
+          }
+          confirmLabel={t("Restart now")}
+          cancelLabel={t("Later")}
           danger={false}
           onConfirm={restartNow}
           onCancel={() => setAskRestart(false)}
@@ -306,11 +316,11 @@ function CliBadge({ onOpen }: { onOpen: () => void }) {
   const shown = behind ?? updated;
   if (!shown) return null;
   const title = behind
-    ? `${behind.path} is ${behind.version}. ${behind.command ? `Update it with: ${behind.command}` : (behind.error ?? "")}`
-    : `${shown.path} is now ${shown.version}. Restart your agent sessions to use it.`;
+    ? `${t("{path} is {version}.", { path: behind.path, version: behind.version })} ${behind.command ? t("Update it with: {command}", { command: behind.command }) : (behind.error ?? "")}`
+    : t("{path} is now {version}. Restart your agent sessions to use it.", { path: shown.path, version: shown.version });
   return (
     <button className={`statusbar-item link cli-sync${behind ? " behind" : ""}`} onClick={onOpen} title={title}>
-      {behind ? `CLI ${behind.version} outdated` : `CLI updated to ${shown.version}`}
+      {behind ? t("CLI {version} outdated", { version: behind.version }) : t("CLI updated to {version}", { version: shown.version })}
     </button>
   );
 }
@@ -360,7 +370,7 @@ function PerfBadge() {
     <button
       className={`statusbar-item perf${expanded ? " expanded" : ""}`}
       onClick={() => setExpanded((v) => !v)}
-      title={expanded ? "Hide system and app stats" : "Show system and app stats"}
+      title={expanded ? t("Hide system and app stats") : t("Show system and app stats")}
     >
       <span className="perf-glyph">{expanded ? "▾" : "▸"}</span>
       <span>perf</span>
@@ -397,6 +407,18 @@ export function Statusbar({
   const [version, setVersion] = useState<VersionInfo | null>(null);
   const [showAbout, setShowAbout] = useState(false);
   const [showAgents, setShowAgents] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === ",") {
+        e.preventDefault();
+        setShowSettings((v) => !v);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -458,7 +480,7 @@ export function Statusbar({
           <button
             className="statusbar-item link"
             onClick={onOpenShell}
-            title="Open a new shell in the bottom dock"
+            title={t("Open a new shell in the bottom dock")}
           >
             shell
           </button>
@@ -469,13 +491,13 @@ export function Statusbar({
               ◆ {workspaceName ?? workspaceRoot.split("/").pop()}
             </span>
             {envName && (
-              <span className="statusbar-item dim" title="Active environment">
+              <span className="statusbar-item dim" title={t("Active environment")}>
                 env: {envName}
               </span>
             )}
           </>
         ) : (
-          <span className="statusbar-item dim">no workspace</span>
+          <span className="statusbar-item dim">{t("no workspace")}</span>
         )}
         {hint && <span className="statusbar-item dim">{hint}</span>}
       </div>
@@ -488,19 +510,19 @@ export function Statusbar({
         {version && (
           <span
             className="statusbar-item version"
-            title={`Version ${version.version} · commit ${version.commit}`}
+            title={t("Version {version} · commit {commit}", { version: version.version, commit: version.commit })}
           >
             <button
               className="version-tag"
               onClick={openVersion}
-              title={`Open release ${version.version} on GitHub`}
+              title={t("Open release {version} on GitHub", { version: version.version })}
             >
               {version.version}
             </button>
             <button
               className="version-commit"
               onClick={openCommit}
-              title={`Open commit ${version.commit} on GitHub`}
+              title={t("Open commit {commit} on GitHub", { commit: version.commit })}
             >
               @{version.commitShort}
             </button>
@@ -510,28 +532,44 @@ export function Statusbar({
         <button
           className="statusbar-item link agents-entry"
           onClick={() => setShowAgents(true)}
-          title="Use Knock from Claude Code, Codex or Cursor"
+          title={t("Use Knock from Claude Code, Codex or Cursor")}
         >
-          ✦ Agents
+          ✦ {t("Agents")}
         </button>
         <button
           className="statusbar-item link"
           onClick={openAbout}
-          title="About Knock + stargazers"
+          title={t("About Knock + stargazers")}
         >
           <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden>
             <path d="M8 0C3.58 0 0 3.58 0 8a8 8 0 005.47 7.59c.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.42 7.42 0 014 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0016 8c0-4.42-3.58-8-8-8z"/>
           </svg>
-          <span>{meta.stars !== null ? `★ ${meta.stars}` : "About"}</span>
+          <span>{meta.stars !== null ? `★ ${meta.stars}` : t("About")}</span>
         </button>
         <button
           className="statusbar-item link dim"
           onClick={openRepo}
-          title="Open repository on GitHub"
+          title={t("Open repository on GitHub")}
         >
-          repo →
+          {t("repo")} →
         </button>
-        <span className="statusbar-item dim">Made with ♥</span>
+        <button
+          className="statusbar-item link"
+          onClick={() => setShowSettings(true)}
+          title={t("Preferences: theme and language ({shortcut})", { shortcut: IS_MAC_UI ? "⌘," : "Ctrl+," })}
+          aria-label={t("Preferences")}
+        >
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden>
+            <circle cx="8" cy="8" r="2.2" stroke="currentColor" strokeWidth="1.4" />
+            <path
+              d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4"
+              stroke="currentColor"
+              strokeWidth="1.4"
+              strokeLinecap="round"
+            />
+          </svg>
+        </button>
+        <span className="statusbar-item dim">{t("Made with ♥")}</span>
       </div>
       {showAgents && (
         <AgentsModal
@@ -539,6 +577,7 @@ export function Statusbar({
           onClose={() => setShowAgents(false)}
         />
       )}
+      {showSettings && <SettingsModal onClose={() => setShowSettings(false)} />}
       {showAbout && (
         <AboutModal
           repo={REPO}

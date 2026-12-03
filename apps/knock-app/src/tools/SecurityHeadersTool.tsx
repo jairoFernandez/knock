@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { t } from "../i18n";
 import { auditSecurityHeaders, parseHeaderText } from "../security/headers";
 import { usePersistedField } from "./shared";
 import { FindingsList, SeveritySummary } from "./securityUi";
@@ -20,15 +21,15 @@ export function SecurityHeadersTool() {
   return (
     <>
       <div className="tools-output-header">
-        <span>Response headers</span>
+        <span>{t("Response headers")}</span>
         <span className="tools-row">
           <label className="tools-checkbox">
             <input type="checkbox" checked={https} onChange={(e) => setHttps(e.target.checked)} />
-            served over HTTPS
+            {t("served over HTTPS")}
           </label>
           {!text && (
             <button className="tools-copy" onClick={() => setText(SAMPLE)}>
-              Sample
+              {t("Sample")}
             </button>
           )}
         </span>
@@ -37,17 +38,17 @@ export function SecurityHeadersTool() {
         className="tools-textarea tools-textarea-tall"
         value={text}
         onChange={(e) => setText(e.target.value)}
-        placeholder={"Paste headers from curl -I, devtools or a Knock response:\n\nstrict-transport-security: max-age=31536000\ncontent-security-policy: default-src 'self'\n…"}
+        placeholder={t("Paste headers from curl -I, devtools or a Knock response:\n\nstrict-transport-security: max-age=31536000\ncontent-security-policy: default-src 'self'\n…")}
         spellCheck={false}
       />
-      {text && headers.length === 0 && <div className="tools-error">No "Name: value" header lines found.</div>}
+      {text && headers.length === 0 && <div className="tools-error">{t('No "Name: value" header lines found.')}</div>}
       {audit && (
         <>
           <div className="sec-grade-row">
             <span className={`sec-grade sec-grade-${audit.grade.replace("+", "plus")}`}>{audit.grade}</span>
             <div className="sec-grade-meta">
               <div>
-                Score {audit.score}/100 · {headers.length} headers
+                {t("Score {score}/100 · {count} headers", { score: audit.score, count: headers.length })}
               </div>
               <SeveritySummary findings={audit.findings} />
             </div>

@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { t } from "../i18n";
 import { CopyButton, HighlightedJsonEditor, HistoryList, useHistory, usePersistedField } from "./shared";
 
 type Mode = "format" | "minify" | "yaml" | "query";
@@ -32,14 +33,14 @@ export function JsonTool() {
       <div className="tools-tabs tools-tabs-wrap">
         {(["format", "minify", "yaml", "query"] as Mode[]).map((m) => (
           <button key={m} className={mode === m ? "active" : ""} onClick={() => setMode(m)}>
-            {m}
+            {t(m)}
           </button>
         ))}
       </div>
       {mode === "format" && (
         <div className="tools-row">
           <label className="tools-label" style={{ flex: 1 }}>
-            Indent
+            {t("Indent")}
           </label>
           <input
             type="number"
@@ -53,7 +54,7 @@ export function JsonTool() {
       )}
       {mode === "query" && (
         <>
-          <label className="tools-label">JSONPath (e.g. $.users[0].name, $..id)</label>
+          <label className="tools-label">{t("JSONPath (e.g. $.users[0].name, $..id)")}</label>
           <input
             type="text"
             className="tools-input"
@@ -63,7 +64,7 @@ export function JsonTool() {
           />
         </>
       )}
-      <label className="tools-label">Input</label>
+      <label className="tools-label">{t("Input")}</label>
       <HighlightedJsonEditor
         value={input}
         onChange={(v) => {
@@ -73,7 +74,7 @@ export function JsonTool() {
       />
       {error && <div className="tools-error">{error}</div>}
       <div className="tools-output-header">
-        <span>Output</span>
+        <span>{t("Output")}</span>
         <CopyButton text={output} />
       </div>
       {mode === "yaml" ? (

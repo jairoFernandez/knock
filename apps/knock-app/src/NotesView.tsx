@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { writeClipboard } from "./clipboard";
+import { t, tn, useLanguage } from "./i18n";
 import DOMPurify from "dompurify";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ConfirmOptions } from "./ConfirmDialog";
@@ -21,6 +22,7 @@ import {
 import { markdownToHtml } from "./notesMarkdown";
 import { NoteReview, type NoteReviewData } from "./NoteReview";
 import { NoteLinksPanel } from "./NoteLinksPanel";
+import { NotesGraph } from "./NotesGraphView";
 import { caretPosition, type CaretPosition } from "./caretPosition";
 import {
   authorsLabel,
@@ -97,7 +99,10 @@ function renderMarkdown(src: string, index: NotesIndex, from: NoteScope): string
   const html = markdownToHtml(src, (inner) => resolveRef(index, from, inner).kind);
   // Task checkboxes come out disabled, and disabled inputs get no clicks:
   // enable them so they can be ticked from the preview (see onPreviewClick).
-  return DOMPurify.sanitize(html).replace(/<input ([^>]*?)disabled="" ([^>]*?type="checkbox")/g, "<input $1$2");
+  return DOMPurify.sanitize(html)
+    .replace(/<input ([^>]*?)disabled="" ([^>]*?type="checkbox")/g, "<input $1$2")
+    .replace(/(data-secret-action="reveal">)Show</g, `$1${t("Show")}<`)
+    .replace(/(data-(?:secret|code)-action="copy">)Copy</g, `$1${t("Copy")}<`);
 }
 
 function sameList(a: readonly NoteMeta[], b: readonly NoteMeta[]): boolean {
@@ -141,6 +146,7 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
   const [nameDraft, setNameDraft] = useState("");
   const [passDialog, setPassDialog] = useState<PassDialog>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [graphOpen, setGraphOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
 
   // Passphrases of notes unlocked in this session. Never persisted; dropped on
@@ -413,7 +419,7 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
     if (keep === "mine") {
       const notes = await invoke<NoteMeta[]>("notes_list", { scope: sel.scope, root: rootArg(sel.scope) });
       if (notes.some((n) => n.name === sel.name && n.encrypted) && !passes.current.has(keyOf(sel))) {
-        setError("The note on disk is now encrypted; load it and unlock it to edit.");
+        setError(t("The note on disk is now encrypted; load it and unlock it to edit."));
         return;
       }
       conflictRef.current = "overwrite";
@@ -443,11 +449,11 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
     const name = wanted ?? uniqueName("Untitled", lists[scope].map((n) => n.name));
     const invalid = validateNoteName(name);
     if (invalid) {
-      setError(invalid);
+      setError(t(invalid));
       return;
     }
     if (scope === "workspace" && !workspaceRoot) {
-      setError("Open a workspace to create workspace notes");
+      setError(t("Open a workspace to create workspace notes"));
       return;
     }
     try {
@@ -485,7 +491,7 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
       setSaveState("saved");
     } catch (e) {
       const msg = errText(e);
-      setUnlockError(msg.includes("decryption failed") ? "Wrong passphrase" : msg);
+      setUnlockError(msg.includes("decryption failed") ? t("Wrong passphrase") : msg);
     } finally {
       setLoading(false);
     }
@@ -539,9 +545,9 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
   async function removeEncryption() {
     setMenuOpen(false);
     const ok = await confirm({
-      title: "Remove encryption",
-      message: "The note will be stored as plain text on disk. Anyone with access to the file can read it.",
-      confirmLabel: "Remove encryption",
+      title: t("Remove encryption"),
+      message: t("The note will be stored as plain text on disk. Anyone with access to the file can read it."),
+      confirmLabel: t("Remove encryption"),
     });
     if (ok) await setEncryption(null);
   }
@@ -555,7 +561,7 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
     }
     const invalid = validateNoteName(to);
     if (invalid) {
-      setError(invalid);
+      setError(t(invalid));
       setNameDraft(sel.name);
       return;
     }
@@ -599,8 +605,8 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
     if (!sel) return;
     setMenuOpen(false);
     const ok = await confirm({
-      title: "Delete note",
-      message: `Delete "${sel.name}"? This cannot be undone.`,
+      title: t("Delete note"),
+      message: t('Delete "{name}"? This cannot be undone.', { name: sel.name }),
     });
     if (!ok) return;
     // A save still in flight would recreate the file after it is removed.
@@ -629,10 +635,12 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
     ? null
     : index.notes.find((n) => n.scope === selected?.scope && n.name === selected?.name)?.pending;
 
+  const language = useLanguage();
   const html = useMemo(() => {
     if (layout === "edit" || locked) return "";
     return renderMarkdown(content, index, selected?.scope ?? "global");
-  }, [content, layout, locked, index, selected?.scope]);
+    // language: the preview's buttons are translated into the HTML.
+  }, [content, layout, locked, index, selected?.scope, language]);
 
   useEffect(() => {
     const pending = pendingHeading.current;
@@ -777,7 +785,7 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
         return;
       case "broken":
         if (ref.create) await createNote(ref.create.scope, ref.create.name);
-        else setError(`Nothing to open for [[${inner}]]`);
+        else setError(t("Nothing to open for [[{inner}]]", { inner }));
     }
   }
 
@@ -800,7 +808,7 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
       await invoke("notes_approve", { scope: sel.scope, root: rootArg(sel.scope), name: sel.name, upto });
     } catch (e) {
       const changed = errText(e).includes("changed on disk");
-      setError(changed ? "An agent changed this note again: look at the new changes first." : errText(e));
+      setError(changed ? t("An agent changed this note again: look at the new changes first.") : errText(e));
     }
     setIndexToken((t) => t + 1);
   }
@@ -813,14 +821,14 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
     const target = { scope: sel.scope, root: rootArg(sel.scope), name: sel.name };
     try {
       const review = await invoke<NoteReviewData>("notes_review", target);
-      const yours = review.editedSince ? " Your own edits made after the agent's are undone too." : "";
+      const yours = review.editedSince ? t(" Your own edits made after the agent's are undone too.") : "";
       const ok = await confirm({
-        title: "Discard agent changes",
+        title: t("Discard agent changes"),
         message:
           (review.base === null
-            ? `"${sel.name}" was created by an agent: it will be deleted.`
-            : `"${sel.name}" goes back to how it was before the agent changed it.`) + yours,
-        confirmLabel: review.base === null ? "Delete note" : "Discard changes",
+            ? t('"{name}" was created by an agent: it will be deleted.', { name: sel.name })
+            : t('"{name}" goes back to how it was before the agent changed it.', { name: sel.name })) + yours,
+        confirmLabel: review.base === null ? t("Delete note") : t("Discard changes"),
       });
       if (!ok || selectedRef.current !== sel) return;
       await flush();
@@ -840,7 +848,7 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
       }
     } catch (e) {
       const changed = errText(e).includes("changed on disk");
-      setError(changed ? "The note changed meanwhile: look at the new changes first." : errText(e));
+      setError(changed ? t("The note changed meanwhile: look at the new changes first.") : errText(e));
     }
     setIndexToken((t) => t + 1);
   }
@@ -862,9 +870,9 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
   async function copyText(btn: HTMLElement, text: string) {
     try {
       await writeClipboard(text);
-      flashLabel(btn, "Copied");
+      flashLabel(btn, t("Copied"));
     } catch {
-      flashLabel(btn, "Failed");
+      flashLabel(btn, t("Failed"));
     }
   }
 
@@ -879,7 +887,7 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
         void copyText(secretBtn, value);
       } else if (secret) {
         const revealed = secret.classList.toggle("revealed");
-        secretBtn.textContent = revealed ? "Hide" : "Show";
+        secretBtn.textContent = revealed ? t("Hide") : t("Show");
       }
       return;
     }
@@ -934,14 +942,21 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
     to.scrollTop = ratio * (to.scrollHeight - to.clientHeight);
   }
 
+  const ago = (ms: number) => {
+    const rel = relativeTime(ms, now);
+    return rel === "now" ? t("now") : rel;
+  };
+
   const inbox = index.notes.filter((n) => n.pending);
+
+  const scopeLabel = (scope: NoteScope) => (scope === "workspace" ? t("workspace") : t("global"));
 
   function renderInbox() {
     if (inbox.length === 0 || query.trim()) return null;
     return (
       <div className="notes-section notes-inbox">
         <div className="notes-section-header">
-          <span className="notes-section-title">Inbox</span>
+          <span className="notes-section-title">{t("Inbox")}</span>
           <span className="notes-inbox-count">{inbox.length}</span>
         </div>
         {[...inbox]
@@ -951,10 +966,10 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
               key={`${n.scope}:${n.name}`}
               className={`notes-item${selected?.scope === n.scope && selected.name === n.name ? " active" : ""}`}
               onClick={() => void openByName(n)}
-              title={n.pending ? `${n.scope} · ${authorsLabel(n.pending)}` : undefined}
+              title={n.pending ? `${scopeLabel(n.scope)} · ${authorsLabel(n.pending) === "an agent" ? t("an agent") : authorsLabel(n.pending)}` : undefined}
             >
               <span className="notes-item-name">{n.name}</span>
-              <span className="notes-item-time">{n.pending && relativeTime(n.pending.last_at, now)}</span>
+              <span className="notes-item-time">{n.pending && ago(n.pending.last_at)}</span>
             </button>
           ))}
       </div>
@@ -973,12 +988,12 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
           <span className="notes-section-title" title={scope === "workspace" ? workspaceRoot ?? "" : undefined}>
             {title}
           </span>
-          <button className="notes-icon-btn" title={`New ${scope} note`} onClick={() => void createNote(scope)}>
+          <button className="notes-icon-btn" title={scope === "workspace" ? t("New workspace note") : t("New global note")} onClick={() => void createNote(scope)}>
             +
           </button>
         </div>
         {notes.length === 0 && (
-          <div className="notes-empty-list">{query ? "No matches" : "No notes yet"}</div>
+          <div className="notes-empty-list">{query ? t("No matches") : t("No notes yet")}</div>
         )}
         {notes.map((n) => {
           const active = selected?.scope === scope && selected.name === n.name;
@@ -991,10 +1006,10 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
             >
               <span className="notes-item-name">{n.name}</span>
               {inbox.some((x) => x.scope === scope && x.name === n.name) && (
-                <span className="notes-item-dot" title="Agent changes to review" />
+                <span className="notes-item-dot" title={t("Agent changes to review")} />
               )}
               {n.encrypted && <span className="notes-item-lock">{LOCK_ICON}</span>}
-              <span className="notes-item-time">{relativeTime(n.modified, now)}</span>
+              <span className="notes-item-time">{ago(n.modified)}</span>
             </button>
           );
         })}
@@ -1043,15 +1058,15 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
         className={`notes-item${active ? " active" : ""}`}
         style={depth ? { paddingLeft: 8 + depth * 14 } : undefined}
         onClick={() => void open({ scope: n.scope, name: n.name }, n.encrypted)}
-        title={`${n.scope === "workspace" ? workspaceName || "Workspace" : "Global"} · ${n.name}`}
+        title={`${n.scope === "workspace" ? workspaceName || t("Workspace") : t("Global")} · ${n.name}`}
       >
         <span className="notes-item-name">{n.name}</span>
-        {showScope && n.scope === "workspace" && <span className="notes-item-scope">{workspaceName || "workspace"}</span>}
+        {showScope && n.scope === "workspace" && <span className="notes-item-scope">{workspaceName || t("workspace")}</span>}
         {inbox.some((x) => x.scope === n.scope && x.name === n.name) && (
-          <span className="notes-item-dot" title="Agent changes to review" />
+          <span className="notes-item-dot" title={t("Agent changes to review")} />
         )}
         {n.encrypted && <span className="notes-item-lock">{LOCK_ICON}</span>}
-        {modified !== undefined && <span className="notes-item-time">{relativeTime(modified, now)}</span>}
+        {modified !== undefined && <span className="notes-item-time">{ago(modified)}</span>}
       </button>
     );
   }
@@ -1066,14 +1081,14 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
             className="notes-tag-caret"
             disabled={!expandable}
             onClick={() => toggleOpen(node.path)}
-            aria-label={isOpen ? "Collapse" : "Expand"}
+            aria-label={isOpen ? t("Collapse") : t("Expand")}
           >
             {expandable ? (isOpen ? "▾" : "▸") : ""}
           </button>
           <button
             className="notes-tag-name"
             onClick={(e) => toggleTagFilter(node.path, e.metaKey || e.ctrlKey || e.shiftKey)}
-            title={`Show notes with #${node.path} (⌘-click to combine)`}
+            title={t("Show notes with #{tag} (⌘-click to combine)", { tag: node.path })}
           >
             <span className="notes-tag-hash">#</span>
             {node.label}
@@ -1096,7 +1111,7 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
     return (
       <div key={key}>
         <div className="notes-tag-row notes-tag-group" style={{ paddingLeft: 6 }}>
-          <button className="notes-tag-caret" onClick={() => toggleOpen(key)} aria-label={isOpen ? "Collapse" : "Expand"}>
+          <button className="notes-tag-caret" onClick={() => toggleOpen(key)} aria-label={isOpen ? t("Collapse") : t("Expand")}>
             {isOpen ? "▾" : "▸"}
           </button>
           <button className="notes-tag-name" onClick={() => toggleOpen(key)} title={hint}>
@@ -1127,25 +1142,25 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
       return (
         <div className="notes-section">
           <div className="notes-tag-filter">
-            {tagFilter.map((t) => (
-              <button key={t} className="notes-tag-chip active" onClick={() => toggleTagFilter(t, true)} title="Remove">
-                #{t} <span aria-hidden>×</span>
+            {tagFilter.map((tag) => (
+              <button key={tag} className="notes-tag-chip active" onClick={() => toggleTagFilter(tag, true)} title={t("Remove")}>
+                #{tag} <span aria-hidden>×</span>
               </button>
             ))}
             <button className="notes-tag-clear" onClick={() => setTagFilter([])}>
-              All tags
+              {t("All tags")}
             </button>
           </div>
           {more.length > 0 && (
             <div className="notes-tag-filter notes-tag-related">
               {more.map(([key, r]) => (
-                <button key={key} className="notes-tag-chip" onClick={() => toggleTagFilter(key, true)} title="Narrow down">
+                <button key={key} className="notes-tag-chip" onClick={() => toggleTagFilter(key, true)} title={t("Narrow down")}>
                   + #{r.label} <span className="notes-tag-count">{r.count}</span>
                 </button>
               ))}
             </div>
           )}
-          {matches.length === 0 && <div className="notes-empty-list">No notes with these tags</div>}
+          {matches.length === 0 && <div className="notes-empty-list">{t("No notes with these tags")}</div>}
           {[...matches].sort((a, b) => a.name.localeCompare(b.name)).map((n) => noteRow(n, 0, true))}
         </div>
       );
@@ -1156,13 +1171,13 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
     return (
       <div className="notes-section notes-tags">
         {tree.length === 0 && (
-          <div className="notes-empty-list">{q ? "No matching tags" : "No tags yet: write #tag in a note"}</div>
+          <div className="notes-empty-list">{q ? t("No matching tags") : t("No tags yet: write #tag in a note")}</div>
         )}
         {tree.map((n) => tagRow(n, 0, Boolean(q)))}
         {!q && (
           <div className="notes-tag-groups">
-            {groupRow(UNTAGGED, "Untagged", untagged, "Notes without #tags")}
-            {groupRow(PRIVATE, "Private", locked, "Encrypted notes: their tags are not readable")}
+            {groupRow(UNTAGGED, t("Untagged"), untagged, t("Notes without #tags"))}
+            {groupRow(PRIVATE, t("Private"), locked, t("Encrypted notes: their tags are not readable"))}
           </div>
         )}
       </div>
@@ -1170,26 +1185,45 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
   }
 
   const statusLabel =
-    saveState === "saving" ? "Saving…" : saveState === "dirty" ? "Unsaved" : saveState === "error" ? "Save failed" : "Saved";
+    saveState === "saving"
+      ? t("Saving…")
+      : saveState === "dirty"
+        ? t("Unsaved")
+        : saveState === "error"
+          ? t("Save failed")
+          : t("Saved");
 
   return (
     <div className="notes-view">
       <aside className="notes-sidebar">
         <div className="panel-header notes-sidebar-header">
-          <span>Notes</span>
+          <span>{t("Notes")}</span>
           <div className="notes-segmented notes-sidebar-mode">
             <button className={sideMode === "list" ? "active" : ""} onClick={() => changeSideMode("list")}>
-              List
+              {t("List")}
             </button>
             <button className={sideMode === "tags" ? "active" : ""} onClick={() => changeSideMode("tags")}>
-              Tags
+              {t("Tags")}
             </button>
           </div>
+          <button
+            className={`notes-icon-btn notes-graph-btn${graphOpen ? " active" : ""}`}
+            onClick={() => setGraphOpen((g) => !g)}
+            title={t("Knowledge graph")}
+            aria-pressed={graphOpen}
+          >
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden>
+              <circle cx="3.5" cy="4" r="1.8" stroke="currentColor" strokeWidth="1.3" />
+              <circle cx="12.5" cy="3.5" r="1.8" stroke="currentColor" strokeWidth="1.3" />
+              <circle cx="8" cy="12" r="2" stroke="currentColor" strokeWidth="1.3" />
+              <path d="M5.2 4.6l1.9 5.6M10.9 4.6L8.9 10.2M5.3 3.9h5.4" stroke="currentColor" strokeWidth="1.3" />
+            </svg>
+          </button>
         </div>
         <div className="notes-search">
           <input
             className="kube-input"
-            placeholder={sideMode === "tags" ? (tagFilter.length ? "Filter these notes" : "Find a tag") : "Search notes or #tag"}
+            placeholder={sideMode === "tags" ? (tagFilter.length ? t("Filter these notes") : t("Find a tag")) : t("Search notes or #tag")}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
@@ -1200,29 +1234,45 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
           ) : (
             <>
               {renderInbox()}
-              {renderSection("global", "Global")}
-              {workspaceRoot && renderSection("workspace", workspaceName || "Workspace")}
+              {renderSection("global", t("Global"))}
+              {workspaceRoot && renderSection("workspace", workspaceName || t("Workspace"))}
             </>
           )}
         </div>
       </aside>
 
       <section className="notes-main">
-        {!selected && (
+        {graphOpen && (
+          <NotesGraph
+            index={index}
+            current={selected}
+            workspaceName={workspaceName}
+            onOpenNote={(scope, name, isEncrypted) => {
+              setGraphOpen(false);
+              void open({ scope, name }, isEncrypted);
+            }}
+            onOpenTag={(tag) => {
+              setGraphOpen(false);
+              showTag(tag);
+            }}
+            onOpenFile={onOpenFile}
+          />
+        )}
+        {!graphOpen && !selected && (
           <div className="notes-placeholder">
-            <div>Markdown notes, stored locally. Encrypt the ones that hold secrets.</div>
+            <div>{t("Markdown notes, stored locally. Encrypt the ones that hold secrets.")}</div>
             <div className="notes-placeholder-actions">
               <button className="primary" onClick={() => void createNote("global")}>
-                New global note
+                {t("New global note")}
               </button>
               {workspaceRoot && (
-                <button onClick={() => void createNote("workspace")}>New workspace note</button>
+                <button onClick={() => void createNote("workspace")}>{t("New workspace note")}</button>
               )}
             </div>
           </div>
         )}
 
-        {selected && (
+        {!graphOpen && selected && (
           <>
             <div className="notes-header">
               <input
@@ -1242,13 +1292,13 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
               <span className={`notes-badge${encrypted ? " encrypted" : ""}`}>
                 {encrypted ? (
                   <>
-                    {LOCK_ICON} Encrypted
+                    {LOCK_ICON} {t("Encrypted")}
                   </>
                 ) : (
-                  "Plain text"
+                  t("Plain text")
                 )}
               </span>
-              <span className="notes-scope">{selected.scope === "global" ? "Global" : workspaceName || "Workspace"}</span>
+              <span className="notes-scope">{selected.scope === "global" ? t("Global") : workspaceName || t("Workspace")}</span>
               <div className="notes-header-spacer" />
               <div className="notes-segmented" role="tablist">
                 {(["edit", "split", "preview"] as Layout[]).map((l) => (
@@ -1258,12 +1308,12 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
                     onClick={() => setLayout(l)}
                     disabled={locked}
                   >
-                    {l === "edit" ? "Edit" : l === "split" ? "Split" : "Preview"}
+                    {l === "edit" ? t("Edit") : l === "split" ? t("Split") : t("Preview")}
                   </button>
                 ))}
               </div>
               <div className="notes-menu-wrap">
-                <button className="notes-icon-btn" title="Note actions" onClick={() => setMenuOpen((o) => !o)}>
+                <button className="notes-icon-btn" title={t("Note actions")} onClick={() => setMenuOpen((o) => !o)}>
                   ⋯
                 </button>
                 {menuOpen && (
@@ -1277,25 +1327,25 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
                             setPassDialog({ kind: "encrypt" });
                           }}
                         >
-                          Encrypt…
+                          {t("Encrypt…")}
                         </button>
                       )}
                       {encrypted && !locked && (
                         <>
-                          <button onClick={() => void lockNote()}>Lock now</button>
+                          <button onClick={() => void lockNote()}>{t("Lock now")}</button>
                           <button
                             onClick={() => {
                               setMenuOpen(false);
                               setPassDialog({ kind: "change" });
                             }}
                           >
-                            Change passphrase…
+                            {t("Change passphrase…")}
                           </button>
-                          <button onClick={() => void removeEncryption()}>Remove encryption…</button>
+                          <button onClick={() => void removeEncryption()}>{t("Remove encryption…")}</button>
                         </>
                       )}
                       <button className="danger-item" onClick={() => void deleteNote()}>
-                        Delete
+                        {t("Delete")}
                       </button>
                     </div>
                   </>
@@ -1324,16 +1374,16 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
 
             {conflict && (
               <div className="notes-error notes-conflict">
-                <span>This note changed on disk (maybe an agent edited it). Your last edits are not saved.</span>
-                <button onClick={() => void resolveConflict("disk")}>Load disk version</button>
-                <button onClick={() => void resolveConflict("mine")}>Keep mine</button>
+                <span>{t("This note changed on disk (maybe an agent edited it). Your last edits are not saved.")}</span>
+                <button onClick={() => void resolveConflict("disk")}>{t("Load disk version")}</button>
+                <button onClick={() => void resolveConflict("mine")}>{t("Keep mine")}</button>
               </div>
             )}
 
             {locked ? (
               <div className="notes-locked">
                 <div className="notes-locked-icon">{LOCK_ICON}</div>
-                <div className="notes-locked-title">This note is encrypted</div>
+                <div className="notes-locked-title">{t("This note is encrypted")}</div>
                 <form
                   className="notes-unlock"
                   onSubmit={(e) => {
@@ -1344,13 +1394,13 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
                   <input
                     className="kube-input"
                     type="password"
-                    placeholder="Passphrase"
+                    placeholder={t("Passphrase")}
                     value={unlockPass}
                     autoFocus
                     onChange={(e) => setUnlockPass(e.target.value)}
                   />
                   <button className="primary" type="submit" disabled={!unlockPass || loading}>
-                    {loading ? "Unlocking…" : "Unlock"}
+                    {loading ? t("Unlocking…") : t("Unlock")}
                   </button>
                 </form>
                 {unlockError && <div className="notes-unlock-error">{unlockError}</div>}
@@ -1364,7 +1414,7 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
                     className="notes-editor"
                     value={content}
                     disabled={loading}
-                    placeholder={"# Title\n\nWrite markdown here…"}
+                    placeholder={t("# Title\n\nWrite markdown here…")}
                     spellCheck={false}
                     onChange={(e) => {
                       setContent(e.target.value);
@@ -1413,10 +1463,10 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
             />
 
             <div className="notes-footer">
-              <span className={`notes-save-state ${saveState}`}>{locked ? "Locked" : statusLabel}</span>
+              <span className={`notes-save-state ${saveState}`}>{locked ? t("Locked") : statusLabel}</span>
               {!locked && (
                 <span>
-                  {stats.words} words · {stats.lines} lines
+                  {tn(stats.words, "{count} word", "{count} words")} · {tn(stats.lines, "{count} line", "{count} lines")}
                 </span>
               )}
             </div>
@@ -1426,8 +1476,8 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
 
       {passDialog && (
         <PassphraseDialog
-          title={passDialog.kind === "encrypt" ? "Encrypt note" : "Change passphrase"}
-          submitLabel={passDialog.kind === "encrypt" ? "Encrypt" : "Change"}
+          title={passDialog.kind === "encrypt" ? t("Encrypt note") : t("Change passphrase")}
+          submitLabel={passDialog.kind === "encrypt" ? t("Encrypt") : t("Change")}
           onCancel={() => setPassDialog(null)}
           onSubmit={async (pass) => {
             setPassDialog(null);
@@ -1437,6 +1487,15 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
       )}
     </div>
   );
+}
+
+const DETAIL_WORDS = ["heading", "request", "flow", "global", "encrypted"];
+
+function detailLabel(detail: string): string {
+  return detail
+    .split(" · ")
+    .map((p) => (DETAIL_WORDS.includes(p) ? t(p) : p))
+    .join(" · ");
 }
 
 function CompletionList({
@@ -1472,7 +1531,7 @@ function CompletionList({
           onClick={() => onPick(item)}
         >
           <span className="notes-completion-label">{item.label}</span>
-          <span className="notes-completion-detail">{item.detail}</span>
+          <span className="notes-completion-detail">{detailLabel(item.detail)}</span>
         </button>
       ))}
     </div>
@@ -1516,12 +1575,12 @@ function PassphraseDialog({
       >
         <h3>{title}</h3>
         <p className="notes-pass-hint">
-          Argon2id + AES-256-GCM. The passphrase is never stored: if you lose it, the note cannot be recovered.
+          {t("Argon2id + AES-256-GCM. The passphrase is never stored: if you lose it, the note cannot be recovered.")}
         </p>
         <input
           className="kube-input"
           type="password"
-          placeholder={`Passphrase (min ${MIN_PASSPHRASE} characters)`}
+          placeholder={t("Passphrase (min {min} characters)", { min: MIN_PASSPHRASE })}
           value={pass}
           autoFocus
           onChange={(e) => setPass(e.target.value)}
@@ -1529,18 +1588,18 @@ function PassphraseDialog({
         <input
           className="kube-input"
           type="password"
-          placeholder="Repeat passphrase"
+          placeholder={t("Repeat passphrase")}
           value={again}
           onChange={(e) => setAgain(e.target.value)}
         />
         {(tooShort || mismatch) && (
           <div className="notes-unlock-error">
-            {tooShort ? `Use at least ${MIN_PASSPHRASE} characters` : "Passphrases do not match"}
+            {tooShort ? t("Use at least {min} characters", { min: MIN_PASSPHRASE }) : t("Passphrases do not match")}
           </div>
         )}
         <div className="notes-pass-actions">
           <button type="button" onClick={onCancel}>
-            Cancel
+            {t("Cancel")}
           </button>
           <button type="submit" className="primary" disabled={!valid}>
             {submitLabel}

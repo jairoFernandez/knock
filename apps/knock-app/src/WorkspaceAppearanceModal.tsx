@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { t } from "./i18n";
 
 interface Props {
   root: string;
@@ -41,16 +42,16 @@ export function WorkspaceAppearanceModal({ root, current, onSaved, onCancel }: P
   return (
     <div className="modal-backdrop" onClick={onCancel}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
-        <h2>Workspace appearance</h2>
+        <h2>{t("Workspace appearance")}</h2>
 
         <label>
-          Color
+          {t("Color")}
           <div className="ws-palette">
             <button
               type="button"
               className={`ws-color-chip none ${color === "" ? "active" : ""}`}
               onClick={() => setColor("")}
-              title="No color"
+              title={t("No color")}
             >
               ×
             </button>
@@ -75,13 +76,13 @@ export function WorkspaceAppearanceModal({ root, current, onSaved, onCancel }: P
         </label>
 
         <label>
-          Icon
+          {t("Icon")}
           <div className="ws-icon-grid">
             <button
               type="button"
               className={`ws-icon-chip none ${icon === "" ? "active" : ""}`}
               onClick={() => setIcon("")}
-              title="No icon"
+              title={t("No icon")}
             >
               ×
             </button>
@@ -100,28 +101,28 @@ export function WorkspaceAppearanceModal({ root, current, onSaved, onCancel }: P
             type="text"
             value={icon}
             onChange={(e) => setIcon(e.target.value.slice(0, 4))}
-            placeholder="emoji or char"
+            placeholder={t("emoji or char")}
             maxLength={4}
           />
         </label>
 
         <div className="ws-preview">
-          <span className="ws-preview-label">Preview</span>
+          <span className="ws-preview-label">{t("Preview")}</span>
           <span
             className="ws-preview-badge"
             style={color ? { background: color, color: "#fff", borderColor: color } : {}}
           >
             {icon && <span className="ws-preview-icon">{icon}</span>}
-            <span>workspace</span>
+            <span>{t("workspace")}</span>
           </span>
         </div>
 
         {error && <div className="error">{error}</div>}
 
         <div className="row right">
-          <button onClick={onCancel} disabled={busy}>Cancel</button>
+          <button onClick={onCancel} disabled={busy}>{t("Cancel")}</button>
           <button className="primary" onClick={save} disabled={busy}>
-            {busy ? "Saving…" : "Save"}
+            {busy ? t("Saving…") : t("Save")}
           </button>
         </div>
       </div>

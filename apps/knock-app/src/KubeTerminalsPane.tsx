@@ -17,6 +17,7 @@ import {
 } from "./kubeTerminalStore";
 import { clampMenuPosition } from "./terminalInput";
 import { TermIcon } from "./terminalIcons";
+import { t } from "./i18n";
 
 function useStoreSnapshot(): number {
   return useSyncExternalStore(
@@ -138,10 +139,10 @@ function FindBar({ termId }: { termId: string }) {
   const status = !query
     ? ""
     : resultCount === 0
-      ? "No results"
+      ? t("No results")
       : resultIndex >= 0
-        ? `${resultIndex + 1} of ${resultCount}`
-        : `${resultCount} found`;
+        ? t("{index} of {count}", { index: resultIndex + 1, count: resultCount })
+        : t("{count} found", { count: resultCount });
 
   return (
     <div className="term-find" role="search" onMouseDown={(e) => e.stopPropagation()}>
@@ -149,7 +150,7 @@ function FindBar({ termId }: { termId: string }) {
       <input
         ref={inputRef}
         className="term-find-input"
-        placeholder="Find"
+        placeholder={t("Find")}
         value={query}
         spellCheck={false}
         onChange={(e) =>
@@ -170,7 +171,7 @@ function FindBar({ termId }: { termId: string }) {
       </span>
       <button
         className={`term-find-btn term-find-case ${caseSensitive ? "on" : ""}`}
-        title="Match case"
+        title={t("Match case")}
         aria-pressed={caseSensitive}
         onClick={() =>
           terminalStore.findIn(termId, query, { caseSensitive: !caseSensitive, incremental: true })
@@ -180,24 +181,24 @@ function FindBar({ termId }: { termId: string }) {
       </button>
       <button
         className="term-find-btn"
-        title="Previous match (Shift+Enter)"
-        aria-label="Previous match"
+        title={t("Previous match (Shift+Enter)")}
+        aria-label={t("Previous match")}
         onClick={() => terminalStore.findIn(termId, query, { backwards: true })}
       >
         <TermIcon name="arrowUp" size={13} />
       </button>
       <button
         className="term-find-btn"
-        title="Next match (Enter)"
-        aria-label="Next match"
+        title={t("Next match (Enter)")}
+        aria-label={t("Next match")}
         onClick={() => terminalStore.findIn(termId, query)}
       >
         <TermIcon name="arrowDown" size={13} />
       </button>
       <button
         className="term-find-btn"
-        title="Close (Esc)"
-        aria-label="Close find"
+        title={t("Close (Esc)")}
+        aria-label={t("Close find")}
         onClick={() => terminalStore.closeFind()}
       >
         <TermIcon name="close" size={13} />
@@ -275,17 +276,17 @@ function TerminalContextMenu({
       : [
           {
             kind: "item",
-            label: "Copy command",
+            label: t("Copy command"),
             run: () => void terminalStore.copyBlock(id, blockId, "command"),
           },
           {
             kind: "item",
-            label: "Copy output",
+            label: t("Copy output"),
             run: () => void terminalStore.copyBlock(id, blockId, "output"),
           },
           {
             kind: "item",
-            label: "Copy command and output",
+            label: t("Copy command and output"),
             run: () => void terminalStore.copyBlock(id, blockId, "all"),
           },
           { kind: "sep" },
@@ -294,46 +295,46 @@ function TerminalContextMenu({
     ...blockItems,
     {
       kind: "item",
-      label: "Copy",
+      label: t("Copy"),
       hint: shortcutLabel("c", { shift: !isMacLike() }),
       disabled: !hasSelection,
       run: () => void terminalStore.copySelection(id),
     },
     {
       kind: "item",
-      label: "Paste",
+      label: t("Paste"),
       hint: shortcutLabel("v", { shift: !isMacLike() }),
       run: () => void terminalStore.pasteClipboard(id),
     },
     {
       kind: "item",
-      label: "Select all",
+      label: t("Select all"),
       hint: shortcutLabel("a", { shift: !isMacLike() }),
       run: () => terminalStore.runAction(id, "selectAll"),
     },
     { kind: "sep" },
     {
       kind: "item",
-      label: "Find…",
+      label: t("Find…"),
       hint: shortcutLabel("f", { shift: !isMacLike() }),
       run: () => terminalStore.openFind(id),
     },
     {
       kind: "item",
-      label: "Clear",
+      label: t("Clear"),
       hint: shortcutLabel("k", { shift: !isMacLike() }),
       run: () => terminalStore.clear(id),
     },
     { kind: "sep" },
     {
       kind: "item",
-      label: "Split right",
+      label: t("Split right"),
       hint: shortcutLabel("d", { shift: true }),
       run: () => void terminalStore.splitActive("h"),
     },
     {
       kind: "item",
-      label: "Split down",
+      label: t("Split down"),
       hint: shortcutLabel("e", { shift: true }),
       run: () => void terminalStore.splitActive("v"),
     },
@@ -341,7 +342,7 @@ function TerminalContextMenu({
       ? [
           {
             kind: "item" as const,
-            label: "Restart shell",
+            label: t("Restart shell"),
             hint: "Enter",
             run: () => void terminalStore.restart(id),
           },
@@ -349,14 +350,14 @@ function TerminalContextMenu({
       : []),
     {
       kind: "item",
-      label: "Reset input modes",
+      label: t("Reset input modes"),
       hint: shortcutLabel("r", { shift: true }),
       run: () => terminalStore.resetInputModes(id),
     },
     { kind: "sep" },
     {
       kind: "item",
-      label: "Close pane",
+      label: t("Close pane"),
       danger: true,
       run: () => void terminalStore.closeLeaf(tabId, id),
     },
@@ -417,8 +418,8 @@ function LeafHeader({ entry, tabId }: { entry: TerminalEntry; tabId: string }) {
       <button
         className="kube-leaf-dot"
         style={{ background: entry.color }}
-        title="Change color"
-        aria-label="Change color"
+        title={t("Change color")}
+        aria-label={t("Change color")}
         onClick={(e) => {
           e.stopPropagation();
           setShowColors((v) => !v);
@@ -431,7 +432,7 @@ function LeafHeader({ entry, tabId }: { entry: TerminalEntry; tabId: string }) {
               key={c}
               className={`kube-color-swatch ${c === entry.color ? "selected" : ""}`}
               style={{ background: c }}
-              aria-label={`Color ${c}`}
+              aria-label={t("Color {color}", { color: c })}
               onClick={() => {
                 terminalStore.setTerminalColor(entry.id, c);
                 setShowColors(false);
@@ -458,7 +459,7 @@ function LeafHeader({ entry, tabId }: { entry: TerminalEntry; tabId: string }) {
       ) : (
         <span
           className="kube-leaf-title"
-          title="Double-click to rename"
+          title={t("Double-click to rename")}
           onDoubleClick={() => {
             setDraft(entry.title);
             setEditing(true);
@@ -474,8 +475,8 @@ function LeafHeader({ entry, tabId }: { entry: TerminalEntry; tabId: string }) {
       <div className="kube-leaf-actions">
         <button
           className="kube-leaf-action"
-          title={`Split right (${shortcutLabel("d", { shift: true })})`}
-          aria-label="Split right"
+          title={`${t("Split right")} (${shortcutLabel("d", { shift: true })})`}
+          aria-label={t("Split right")}
           onClick={(e) => {
             e.stopPropagation();
             terminalStore.setLeafActive(tabId, entry.id);
@@ -486,8 +487,8 @@ function LeafHeader({ entry, tabId }: { entry: TerminalEntry; tabId: string }) {
         </button>
         <button
           className="kube-leaf-action"
-          title={`Split down (${shortcutLabel("e", { shift: true })})`}
-          aria-label="Split down"
+          title={`${t("Split down")} (${shortcutLabel("e", { shift: true })})`}
+          aria-label={t("Split down")}
           onClick={(e) => {
             e.stopPropagation();
             terminalStore.setLeafActive(tabId, entry.id);
@@ -498,8 +499,8 @@ function LeafHeader({ entry, tabId }: { entry: TerminalEntry; tabId: string }) {
         </button>
         <button
           className="kube-leaf-action danger"
-          title="Close pane"
-          aria-label="Close pane"
+          title={t("Close pane")}
+          aria-label={t("Close pane")}
           onClick={(e) => {
             e.stopPropagation();
             void terminalStore.closeLeaf(tabId, entry.id);
@@ -604,7 +605,7 @@ function SplitView({
       <div
         className={`kube-split-handle ${orientation === "h" ? "h" : "v"}`}
         onMouseDown={onMouseDown}
-        title="Drag to resize"
+        title={t("Drag to resize")}
       />
       <div className="kube-split-pane" style={{ flexBasis: bSize }}>
         {b}
@@ -653,7 +654,7 @@ function TabButton({
         setDraft(tab.label);
         setEditing(true);
       }}
-      title={editing ? undefined : `${tab.label} — double-click to rename`}
+      title={editing ? undefined : t("{label} — double-click to rename", { label: tab.label })}
     >
       <span className="kube-terms-tab-colors">
         {(multi ? colors.slice(0, 3) : colors.slice(0, 1)).map((c, i) => (
@@ -681,8 +682,8 @@ function TabButton({
         className="kube-terms-tab-close"
         role="button"
         tabIndex={0}
-        title="Close terminal tab"
-        aria-label="Close terminal tab"
+        title={t("Close terminal tab")}
+        aria-label={t("Close terminal tab")}
         onClick={(e) => {
           e.stopPropagation();
           terminalStore.closeTab(tab.id);
@@ -743,12 +744,14 @@ export function KubeTerminalsPane({
             onClick={newTab}
             title={
               spawnArgs
-                ? `New terminal for ${spawnArgs.project}/${spawnArgs.name}`
-                : "New plain shell"
+                ? t("New terminal for {name}", {
+                    name: `${spawnArgs.project}/${spawnArgs.name}`,
+                  })
+                : t("New plain shell")
             }
           >
             <TermIcon name="plus" size={13} />
-            <span>Shell</span>
+            <span>{t("Shell")}</span>
           </button>
         )}
         {toolbar}
@@ -756,8 +759,12 @@ export function KubeTerminalsPane({
       {!bodyCollapsed && <div className="kube-terms-body">
         {!activeTab && (
           <div className="kube-empty">
-            No terminals. Create a <strong>new shell</strong> to start one
-            {spawnArgs ? ` for ${spawnArgs.project}/${spawnArgs.name}` : ""}.
+            {t("No terminals. Create a")} <strong>{t("new shell")}</strong>{" "}
+            {spawnArgs
+              ? t("to start one for {name}.", {
+                  name: `${spawnArgs.project}/${spawnArgs.name}`,
+                })
+              : t("to start one.")}
           </div>
         )}
         {activeTab && (

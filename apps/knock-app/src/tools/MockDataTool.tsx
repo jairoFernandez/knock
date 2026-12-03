@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { t } from "../i18n";
 import { CopyButton, HistoryList, useHistory, usePersistedField } from "./shared";
 
 type Kind =
@@ -85,7 +86,7 @@ export function MockDataTool() {
       <div className="tools-tabs tools-tabs-wrap">
         {KINDS.map((k) => (
           <button key={k} className={kind === k ? "active" : ""} onClick={() => setKind(k)}>
-            {k}
+            {t(k)}
           </button>
         ))}
       </div>
@@ -93,7 +94,7 @@ export function MockDataTool() {
         <>
           <div className="tools-row">
             <label className="tools-label" style={{ flex: 1 }}>
-              Template — JSON gives an array, plain text one line per item
+              {t("Template — JSON gives an array, plain text one line per item")}
             </label>
             <select
               className="tools-input"
@@ -103,7 +104,7 @@ export function MockDataTool() {
                 if (t) insert(t);
               }}
             >
-              <option value="">Insert token…</option>
+              <option value="">{t("Insert token…")}</option>
               {Array.from(new Set(tokens.map((t) => t.group))).map((g) => (
                 <optgroup key={g} label={g}>
                   {tokens
@@ -129,7 +130,7 @@ export function MockDataTool() {
       )}
       <div className="tools-row">
         <label className="tools-label" style={{ flex: 1 }}>
-          Count
+          {t("Count")}
         </label>
         <input
           type="number"
@@ -141,11 +142,11 @@ export function MockDataTool() {
         />
       </div>
       <button className="tools-generate" onClick={gen}>
-        Generate
+        {t("Generate")}
       </button>
       {error && <div className="tools-error">{error}</div>}
       <div className="tools-output-header">
-        <span>Output</span>
+        <span>{t("Output")}</span>
         <CopyButton text={output} />
       </div>
       <textarea

@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { t } from "../i18n";
 import { CopyInline, useHistory, usePersistedField, HistoryList } from "./shared";
 
 type Base = 2 | 8 | 10 | 16;
@@ -27,7 +28,7 @@ export function NumberBaseTool() {
 
   return (
     <>
-      <label className="tools-label">Input ({BASES.find((b) => b.base === fromBase)?.label})</label>
+      <label className="tools-label">{t("Input ({base})", { base: t(BASES.find((b) => b.base === fromBase)?.label ?? "") })}</label>
       <div className="tools-tabs">
         {BASES.map((b) => (
           <button
@@ -47,13 +48,13 @@ export function NumberBaseTool() {
         onBlur={() => history.push(String(fromBase), input)}
         spellCheck={false}
       />
-      {input && parsed === null && <div className="tools-error">Invalid number for base {fromBase}</div>}
+      {input && parsed === null && <div className="tools-error">{t("Invalid number for base {base}", { base: fromBase })}</div>}
       {parsed !== null && (
         <div className="tools-date-grid">
           {BASES.flatMap((b) => {
             const out = parsed.toString(b.base);
             return [
-              <span key={`l-${b.base}`}>{b.label}</span>,
+              <span key={`l-${b.base}`}>{t(b.label)}</span>,
               <span key={`v-${b.base}`} className="tools-mono">
                 {out}
                 <CopyInline text={out} />

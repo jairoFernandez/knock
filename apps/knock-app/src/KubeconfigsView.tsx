@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { KubeconfigEditor } from "./KubeconfigEditor";
 import { highlightYaml } from "./yamlHighlight";
+import { t, tn } from "./i18n";
 import {
   listShells,
   terminalStore,
@@ -94,8 +95,8 @@ export function KubeconfigsView({
       );
       setPreferredTerminal(s.preferredTerminal || "auto");
       setPreferredShell(s.preferredShell || "auto");
-      const t = await invoke<TerminalInfo[]>("kubeconfig_list_terminals");
-      setTerminals(t);
+      const found = await invoke<TerminalInfo[]>("kubeconfig_list_terminals");
+      setTerminals(found);
       setShells(await listShells());
     } catch (e) {
       // non-fatal — settings file may not exist yet
@@ -127,7 +128,7 @@ export function KubeconfigsView({
   }
 
   async function doRemove(name: string, project: string) {
-    if (!confirm(`Delete kubeconfig '${name}' from project '${project}'?`)) return;
+    if (!confirm(t("Delete kubeconfig '{name}' from project '{project}'?", { name, project }))) return;
     setBusy(true);
     try {
       await invoke("kubeconfig_remove", { name, project });
@@ -138,7 +139,7 @@ export function KubeconfigsView({
       ) {
         setMode({ kind: "idle" });
       }
-      setStatus({ kind: "info", text: `Removed '${name}'` });
+      setStatus({ kind: "info", text: t("Removed '{name}'", { name }) });
       await refresh();
     } catch (e) {
       setStatus({ kind: "error", text: String(e) });
@@ -174,14 +175,19 @@ export function KubeconfigsView({
         <div className="kube-toolbar-title">
           <span className="kube-toolbar-h">Kubeconfigs</span>
           <span className="kube-toolbar-sub">
-            {entries.length} stored across {projects.length} project{projects.length === 1 ? "" : "s"}
+            {tn(
+              projects.length,
+              "{entries} stored across {count} project",
+              "{entries} stored across {count} projects",
+              { entries: entries.length },
+            )}
           </span>
         </div>
         <div className="kube-toolbar-actions">
           <button
             className="kube-gear"
             onClick={toggleSidebar}
-            title={sidebarCollapsed ? "Show list" : "Hide list"}
+            title={sidebarCollapsed ? t("Show list") : t("Hide list")}
           >
             {sidebarCollapsed ? "›" : "‹"}
           </button>
@@ -189,29 +195,29 @@ export function KubeconfigsView({
             <button
               className="kube-gear"
               onClick={() => setShowSettings((v) => !v)}
-              title="Settings"
+              title={t("Settings")}
             >
               ⚙
             </button>
             {showSettings && (
               <div className="kube-settings-popover">
                 <div className="kube-settings-row">
-                  <label className="kube-label">Preferred terminal</label>
+                  <label className="kube-label">{t("Preferred terminal")}</label>
                   <select
                     className="kube-input"
                     value={preferredTerminal}
                     onChange={(e) => changePreferredTerminal(e.target.value)}
                   >
-                    {terminals.map((t) => (
-                      <option key={t.id} value={t.id} disabled={!t.available}>
-                        {t.label}
-                        {!t.available ? " (not found)" : ""}
+                    {terminals.map((term) => (
+                      <option key={term.id} value={term.id} disabled={!term.available}>
+                        {term.label}
+                        {!term.available ? ` ${t("(not found)")}` : ""}
                       </option>
                     ))}
                   </select>
                 </div>
                 <div className="kube-settings-row">
-                  <label className="kube-label">Embedded shell</label>
+                  <label className="kube-label">{t("Embedded shell")}</label>
                   <select
                     className="kube-input"
                     value={preferredShell}
@@ -220,13 +226,13 @@ export function KubeconfigsView({
                     {shells.map((s) => (
                       <option key={s.id} value={s.id} disabled={!s.available}>
                         {s.label}
-                        {!s.available ? " (not found)" : ""}
+                        {!s.available ? ` ${t("(not found)")}` : ""}
                       </option>
                     ))}
                   </select>
                 </div>
                 <div className="kube-settings-actions">
-                  <button onClick={() => setShowSettings(false)}>Close</button>
+                  <button onClick={() => setShowSettings(false)}>{t("Close")}</button>
                 </div>
               </div>
             )}
@@ -239,7 +245,7 @@ export function KubeconfigsView({
             }}
             disabled={busy}
           >
-            + New
+            {t("+ New")}
           </button>
         </div>
       </div>
@@ -270,7 +276,7 @@ export function KubeconfigsView({
                 {open && (
                   <ul>
                     {items.length === 0 && (
-                      <li className="kube-empty kube-empty-row">empty</li>
+                      <li className="kube-empty kube-empty-row">{t("empty")}</li>
                     )}
                     {items.map((e) => (
                       <li
@@ -279,7 +285,7 @@ export function KubeconfigsView({
                         onClick={() => setMode({ kind: "use", name: e.name, project: e.project })}
                       >
                         <div className="kube-item-name">
-                          <span className="kube-item-icon" title={e.encrypted ? "Encrypted" : "Plaintext"}>
+                          <span className="kube-item-icon" title={e.encrypted ? t("Encrypted") : t("Plaintext")}>
                             {e.encrypted ? "🔒" : "📄"}
                           </span>
                           {e.name}
@@ -293,7 +299,7 @@ export function KubeconfigsView({
                             ev.stopPropagation();
                             doRemove(e.name, e.project);
                           }}
-                          title="Delete"
+                          title={t("Delete")}
                         >
                           ×
                         </button>
@@ -312,9 +318,10 @@ export function KubeconfigsView({
         <main className="kube-detail">
           {mode.kind === "idle" && (
             <div className="kube-placeholder">
-              <div className="kube-placeholder-h">Select a kubeconfig</div>
+              <div className="kube-placeholder-h">{t("Select a kubeconfig")}</div>
               <div className="kube-placeholder-sub">
-                Pick one from the list to view/decrypt, or click <strong>+ New</strong> to add one.
+                {t("Pick one from the list to view/decrypt, or click")} <strong>{t("+ New")}</strong>{" "}
+                {t("to add one.")}
               </div>
             </div>
           )}
@@ -423,7 +430,7 @@ function UsePanel({
 
   async function callWith<T>(fn: (passphrase: string | undefined) => Promise<T>): Promise<T | null> {
     if (encrypted && !pass) {
-      setStatus({ kind: "error", text: "Passphrase required" });
+      setStatus({ kind: "error", text: t("Passphrase required") });
       return null;
     }
     setBusy(true);
@@ -443,7 +450,7 @@ function UsePanel({
     );
     if (out !== null) {
       setRevealed(out);
-      setStatus({ kind: "info", text: encrypted ? "Decrypted in memory." : "Loaded." });
+      setStatus({ kind: "info", text: encrypted ? t("Decrypted in memory.") : t("Loaded.") });
     }
   }
   async function doExport() {
@@ -452,7 +459,7 @@ function UsePanel({
     );
     if (path) {
       await writeClipboard(path).catch(() => undefined);
-      setStatus({ kind: "info", text: `Wrote temp file (path copied): ${path}` });
+      setStatus({ kind: "info", text: t("Wrote temp file (path copied): {path}", { path }) });
     }
   }
   async function doShell() {
@@ -462,7 +469,7 @@ function UsePanel({
     if (path) {
       const cmd = `export KUBECONFIG=${shellQuote(path)}`;
       await writeClipboard(cmd).catch(() => undefined);
-      setStatus({ kind: "info", text: `Copied: ${cmd}` });
+      setStatus({ kind: "info", text: t("Copied: {cmd}", { cmd }) });
     }
   }
   async function doOpenTerminal() {
@@ -475,19 +482,19 @@ function UsePanel({
       }),
     );
     if (term) {
-      setStatus({ kind: "info", text: `Opened ${term} with KUBECONFIG loaded.` });
+      setStatus({ kind: "info", text: t("Opened {term} with KUBECONFIG loaded.", { term }) });
     }
   }
   async function doOpenBottomShell() {
     if (!spawnArgs) {
-      setStatus({ kind: "error", text: "Passphrase required" });
+      setStatus({ kind: "error", text: t("Passphrase required") });
       return;
     }
     setBusy(true);
     try {
       await terminalStore.openNewTab(spawnArgs);
       onTerminalStarted?.();
-      setStatus({ kind: "info", text: `Opened bottom shell for ${project}/${name}.` });
+      setStatus({ kind: "info", text: t("Opened bottom shell for {target}.", { target: `${project}/${name}` }) });
     } catch (e) {
       setStatus({ kind: "error", text: String(e) });
     } finally {
@@ -501,28 +508,28 @@ function UsePanel({
         <div>
           <div className="kube-panel-title">
             {name} <span className="kube-panel-tag">{project}</span>
-            {!encrypted && <span className="kube-panel-tag kube-panel-tag-warn">plaintext</span>}
-            {encrypted && <span className="kube-panel-tag">encrypted</span>}
+            {!encrypted && <span className="kube-panel-tag kube-panel-tag-warn">{t("plaintext")}</span>}
+            {encrypted && <span className="kube-panel-tag">{t("encrypted")}</span>}
           </div>
           {entry && (
             <div className="kube-panel-sub">
-              {formatSize(entry.sizeBytes)} · stored {formatDate(entry.createdAt)}
+              {formatSize(entry.sizeBytes)} · {t("stored {date}", { date: formatDate(entry.createdAt) })}
             </div>
           )}
         </div>
         <div className="kube-actions">
-          <button onClick={onClose}>Close</button>
+          <button onClick={onClose}>{t("Close")}</button>
           <button onClick={onEdit} disabled={busy}>
-            Edit
+            {t("Edit")}
           </button>
           <button className="danger" onClick={onDelete} disabled={busy}>
-            Delete
+            {t("Delete")}
           </button>
         </div>
       </header>
 
       <div className="kube-section">
-        <div className="kube-section-title">{encrypted ? "Unlock" : "View"}</div>
+        <div className="kube-section-title">{encrypted ? t("Unlock") : t("View")}</div>
         {encrypted && (
           <div className="kube-unlock-row">
             <input
@@ -530,36 +537,36 @@ function UsePanel({
               type="password"
               value={pass}
               onChange={(e) => setPass(e.target.value)}
-              placeholder="Passphrase"
+              placeholder={t("Passphrase")}
               autoComplete="off"
               onKeyDown={(e) => {
                 if (e.key === "Enter") doReveal();
               }}
             />
             <button className="primary" onClick={doReveal} disabled={busy}>
-              Decrypt
+              {t("Decrypt")}
             </button>
           </div>
         )}
         {!encrypted && (
           <div className="kube-actions">
             <button className="primary" onClick={doReveal} disabled={busy}>
-              Show contents
+              {t("Show contents")}
             </button>
           </div>
         )}
         <div className="kube-actions kube-actions-spaced">
           <button className="primary" onClick={doOpenBottomShell} disabled={busy}>
-            Open bottom shell
+            {t("Open bottom shell")}
           </button>
           <button onClick={doOpenTerminal} disabled={busy}>
-            Open external terminal
+            {t("Open external terminal")}
           </button>
           <button onClick={doShell} disabled={busy}>
-            Copy <code>export KUBECONFIG=…</code>
+            {t("Copy")} <code>export KUBECONFIG=…</code>
           </button>
           <button onClick={doExport} disabled={busy}>
-            Save as temp file
+            {t("Save as temp file")}
           </button>
         </div>
       </div>
@@ -567,14 +574,14 @@ function UsePanel({
       {revealed !== null && (
         <div className="kube-section">
           <div className="kube-section-header">
-            <div className="kube-section-title">Contents</div>
+            <div className="kube-section-title">{t("Contents")}</div>
             <div className="kube-actions">
               <button
                 onClick={() => writeClipboard(revealed).catch(() => undefined)}
               >
-                Copy
+                {t("Copy")}
               </button>
-              <button onClick={() => setRevealed(null)}>Hide</button>
+              <button onClick={() => setRevealed(null)}>{t("Hide")}</button>
             </div>
           </div>
           <pre
@@ -626,20 +633,20 @@ function AddPanel({ projects, busy, setBusy, setStatus, onCancel, onSaved }: Add
           if (stem) setName(sanitizeName(stem));
         }
       } catch (e) {
-        setStatus({ kind: "error", text: `Read file failed: ${e}` });
+        setStatus({ kind: "error", text: t("Read file failed: {error}", { error: String(e) }) });
       }
     }
   }
 
   async function doSave() {
     setStatus({ kind: "idle" });
-    if (!name) return setStatus({ kind: "error", text: "Name required" });
-    if (!content) return setStatus({ kind: "error", text: "Content required" });
+    if (!name) return setStatus({ kind: "error", text: t("Name required") });
+    if (!content) return setStatus({ kind: "error", text: t("Content required") });
     const targetProject = creatingProject ? sanitizeName(newProject) : project;
-    if (!targetProject) return setStatus({ kind: "error", text: "Project required" });
+    if (!targetProject) return setStatus({ kind: "error", text: t("Project required") });
     if (encrypt) {
-      if (!pass) return setStatus({ kind: "error", text: "Passphrase required" });
-      if (pass !== pass2) return setStatus({ kind: "error", text: "Passphrases do not match" });
+      if (!pass) return setStatus({ kind: "error", text: t("Passphrase required") });
+      if (pass !== pass2) return setStatus({ kind: "error", text: t("Passphrases do not match") });
     }
     setBusy(true);
     try {
@@ -650,7 +657,7 @@ function AddPanel({ projects, busy, setBusy, setStatus, onCancel, onSaved }: Add
         passphrase: encrypt ? pass : null,
         overwrite,
       });
-      setStatus({ kind: "info", text: `Saved '${name}' in '${targetProject}'` });
+      setStatus({ kind: "info", text: t("Saved '{name}' in '{project}'", { name, project: targetProject }) });
       await onSaved(name, targetProject);
     } catch (e) {
       setStatus({ kind: "error", text: String(e) });
@@ -663,17 +670,17 @@ function AddPanel({ projects, busy, setBusy, setStatus, onCancel, onSaved }: Add
     <section className="kube-panel">
       <header className="kube-panel-header">
         <div>
-          <div className="kube-panel-title">New kubeconfig</div>
+          <div className="kube-panel-title">{t("New kubeconfig")}</div>
           <div className="kube-panel-sub">
             {encrypt
-              ? "Encrypted with your passphrase before leaving memory."
-              : "Stored as plaintext on disk (no passphrase)."}
+              ? t("Encrypted with your passphrase before leaving memory.")
+              : t("Stored as plaintext on disk (no passphrase).")}
           </div>
         </div>
         <div className="kube-actions">
-          <button onClick={onCancel}>Cancel</button>
+          <button onClick={onCancel}>{t("Cancel")}</button>
           <button className="primary" onClick={doSave} disabled={busy}>
-            Save
+            {t("Save")}
           </button>
         </div>
       </header>
@@ -681,7 +688,7 @@ function AddPanel({ projects, busy, setBusy, setStatus, onCancel, onSaved }: Add
       <div className="kube-section">
         <div className="kube-field-row">
           <div className="kube-field">
-            <label className="kube-label">Name</label>
+            <label className="kube-label">{t("Name")}</label>
             <input
               className="kube-input"
               value={name}
@@ -691,7 +698,7 @@ function AddPanel({ projects, busy, setBusy, setStatus, onCancel, onSaved }: Add
             />
           </div>
           <div className="kube-field">
-            <label className="kube-label">Project</label>
+            <label className="kube-label">{t("Project")}</label>
             {!creatingProject ? (
               <select
                 className="kube-input"
@@ -711,7 +718,7 @@ function AddPanel({ projects, busy, setBusy, setStatus, onCancel, onSaved }: Add
                   </option>
                 ))}
                 <option disabled>──────────</option>
-                <option value="__new__">+ New project…</option>
+                <option value="__new__">{t("+ New project…")}</option>
               </select>
             ) : (
               <div className="kube-field-inline">
@@ -727,7 +734,7 @@ function AddPanel({ projects, busy, setBusy, setStatus, onCancel, onSaved }: Add
                     setCreatingProject(false);
                     setNewProject("");
                   }}
-                  title="Cancel"
+                  title={t("Cancel")}
                 >
                   ×
                 </button>
@@ -736,13 +743,13 @@ function AddPanel({ projects, busy, setBusy, setStatus, onCancel, onSaved }: Add
           </div>
         </div>
         <div className="kube-field">
-          <label className="kube-label">Source file (optional)</label>
+          <label className="kube-label">{t("Source file (optional)")}</label>
           <div className="kube-actions">
             <button onClick={pickFile} disabled={busy}>
-              Pick file…
+              {t("Pick file…")}
             </button>
             <span className="kube-subtle">
-              {content ? `${content.length} chars loaded` : "or paste/type below"}
+              {content ? t("{count} chars loaded", { count: content.length }) : t("or paste/type below")}
             </span>
           </div>
         </div>
@@ -750,8 +757,8 @@ function AddPanel({ projects, busy, setBusy, setStatus, onCancel, onSaved }: Add
 
       <div className="kube-section kube-section-grow">
         <div className="kube-section-header">
-          <div className="kube-section-title">Content</div>
-          <div className="kube-subtle">Ctrl/Cmd+Space for suggestions</div>
+          <div className="kube-section-title">{t("Content")}</div>
+          <div className="kube-subtle">{t("Ctrl/Cmd+Space for suggestions")}</div>
         </div>
         <KubeconfigEditor
           value={content}
@@ -761,20 +768,20 @@ function AddPanel({ projects, busy, setBusy, setStatus, onCancel, onSaved }: Add
       </div>
 
       <div className="kube-section">
-        <div className="kube-section-title">Storage</div>
+        <div className="kube-section-title">{t("Storage")}</div>
         <label className="kube-checkbox">
           <input
             type="checkbox"
             checked={encrypt}
             onChange={(e) => setEncrypt(e.target.checked)}
           />
-          <span>Encrypt with passphrase (Argon2id + AES-256-GCM)</span>
+          <span>{t("Encrypt with passphrase (Argon2id + AES-256-GCM)")}</span>
         </label>
         {encrypt && (
           <>
             <div className="kube-field-row">
               <div className="kube-field">
-                <label className="kube-label">Set passphrase</label>
+                <label className="kube-label">{t("Set passphrase")}</label>
                 <input
                   className="kube-input"
                   type={showPass ? "text" : "password"}
@@ -784,7 +791,7 @@ function AddPanel({ projects, busy, setBusy, setStatus, onCancel, onSaved }: Add
                 />
               </div>
               <div className="kube-field">
-                <label className="kube-label">Confirm</label>
+                <label className="kube-label">{t("Confirm")}</label>
                 <input
                   className="kube-input"
                   type={showPass ? "text" : "password"}
@@ -800,7 +807,7 @@ function AddPanel({ projects, busy, setBusy, setStatus, onCancel, onSaved }: Add
                 checked={showPass}
                 onChange={(e) => setShowPass(e.target.checked)}
               />
-              <span>Show passphrase</span>
+              <span>{t("Show passphrase")}</span>
             </label>
           </>
         )}
@@ -810,7 +817,7 @@ function AddPanel({ projects, busy, setBusy, setStatus, onCancel, onSaved }: Add
             checked={overwrite}
             onChange={(e) => setOverwrite(e.target.checked)}
           />
-          <span>Overwrite if name exists in this project</span>
+          <span>{t("Overwrite if name exists in this project")}</span>
         </label>
       </div>
     </section>
@@ -883,7 +890,7 @@ function EditPanel({
 
   async function doUnlock() {
     if (!unlockPass) {
-      setStatus({ kind: "error", text: "Passphrase required" });
+      setStatus({ kind: "error", text: t("Passphrase required") });
       return;
     }
     setBusy(true);
@@ -896,7 +903,7 @@ function EditPanel({
       setContent(text);
       setOriginalContent(text);
       setUnlocked(true);
-      setStatus({ kind: "info", text: "Unlocked for editing." });
+      setStatus({ kind: "info", text: t("Unlocked for editing.") });
     } catch (e) {
       setStatus({ kind: "error", text: String(e) });
     } finally {
@@ -907,18 +914,18 @@ function EditPanel({
   async function doSave() {
     setStatus({ kind: "idle" });
     if (!content) {
-      setStatus({ kind: "error", text: "Content required" });
+      setStatus({ kind: "error", text: t("Content required") });
       return;
     }
     let savePass: string | null = null;
     if (keepEncrypted) {
       if (changePass || !encrypted) {
         if (!newPass) {
-          setStatus({ kind: "error", text: "New passphrase required" });
+          setStatus({ kind: "error", text: t("New passphrase required") });
           return;
         }
         if (newPass !== newPass2) {
-          setStatus({ kind: "error", text: "Passphrases do not match" });
+          setStatus({ kind: "error", text: t("Passphrases do not match") });
           return;
         }
         savePass = newPass;
@@ -935,7 +942,7 @@ function EditPanel({
         passphrase: savePass,
         overwrite: true,
       });
-      setStatus({ kind: "info", text: `Saved '${name}'` });
+      setStatus({ kind: "info", text: t("Saved '{name}'", { name }) });
       await onSaved(name, project);
     } catch (e) {
       setStatus({ kind: "error", text: String(e) });
@@ -956,23 +963,23 @@ function EditPanel({
         <header className="kube-panel-header">
           <div>
             <div className="kube-panel-title">
-              Edit {name} <span className="kube-panel-tag">{project}</span>
+              {t("Edit {name}", { name })} <span className="kube-panel-tag">{project}</span>
             </div>
-            <div className="kube-panel-sub">Unlock with current passphrase.</div>
+            <div className="kube-panel-sub">{t("Unlock with current passphrase.")}</div>
           </div>
           <div className="kube-actions">
-            <button onClick={onCancel}>Cancel</button>
+            <button onClick={onCancel}>{t("Cancel")}</button>
           </div>
         </header>
         <div className="kube-section">
-          <div className="kube-section-title">Unlock</div>
+          <div className="kube-section-title">{t("Unlock")}</div>
           <div className="kube-unlock-row">
             <input
               className="kube-input"
               type="password"
               value={unlockPass}
               onChange={(e) => setUnlockPass(e.target.value)}
-              placeholder="Current passphrase"
+              placeholder={t("Current passphrase")}
               autoComplete="off"
               autoFocus
               onKeyDown={(e) => {
@@ -980,7 +987,7 @@ function EditPanel({
               }}
             />
             <button className="primary" onClick={doUnlock} disabled={busy}>
-              Unlock
+              {t("Unlock")}
             </button>
           </div>
         </div>
@@ -993,36 +1000,36 @@ function EditPanel({
       <header className="kube-panel-header">
         <div>
           <div className="kube-panel-title">
-            Edit {name} <span className="kube-panel-tag">{project}</span>
-            {!encrypted && <span className="kube-panel-tag kube-panel-tag-warn">plaintext</span>}
+            {t("Edit {name}", { name })} <span className="kube-panel-tag">{project}</span>
+            {!encrypted && <span className="kube-panel-tag kube-panel-tag-warn">{t("plaintext")}</span>}
           </div>
-          <div className="kube-panel-sub">{dirty ? "Unsaved changes." : "No changes."}</div>
+          <div className="kube-panel-sub">{dirty ? t("Unsaved changes.") : t("No changes.")}</div>
         </div>
         <div className="kube-actions">
-          <button onClick={onCancel}>Cancel</button>
+          <button onClick={onCancel}>{t("Cancel")}</button>
           <button className="primary" onClick={doSave} disabled={busy || !dirty}>
-            Save
+            {t("Save")}
           </button>
         </div>
       </header>
 
       <div className="kube-section kube-section-grow">
         <div className="kube-section-header">
-          <div className="kube-section-title">Content</div>
-          <div className="kube-subtle">Ctrl/Cmd+Space for suggestions</div>
+          <div className="kube-section-title">{t("Content")}</div>
+          <div className="kube-subtle">{t("Ctrl/Cmd+Space for suggestions")}</div>
         </div>
         <KubeconfigEditor value={content} onChange={setContent} />
       </div>
 
       <div className="kube-section">
-        <div className="kube-section-title">Storage</div>
+        <div className="kube-section-title">{t("Storage")}</div>
         <label className="kube-checkbox">
           <input
             type="checkbox"
             checked={keepEncrypted}
             onChange={(e) => setKeepEncrypted(e.target.checked)}
           />
-          <span>Encrypt with passphrase</span>
+          <span>{t("Encrypt with passphrase")}</span>
         </label>
         {keepEncrypted && encrypted && (
           <label className="kube-checkbox">
@@ -1031,14 +1038,14 @@ function EditPanel({
               checked={changePass}
               onChange={(e) => setChangePass(e.target.checked)}
             />
-            <span>Change passphrase</span>
+            <span>{t("Change passphrase")}</span>
           </label>
         )}
         {keepEncrypted && (changePass || !encrypted) && (
           <>
             <div className="kube-field-row">
               <div className="kube-field">
-                <label className="kube-label">New passphrase</label>
+                <label className="kube-label">{t("New passphrase")}</label>
                 <input
                   className="kube-input"
                   type={showPass ? "text" : "password"}
@@ -1048,7 +1055,7 @@ function EditPanel({
                 />
               </div>
               <div className="kube-field">
-                <label className="kube-label">Confirm</label>
+                <label className="kube-label">{t("Confirm")}</label>
                 <input
                   className="kube-input"
                   type={showPass ? "text" : "password"}
@@ -1064,7 +1071,7 @@ function EditPanel({
                 checked={showPass}
                 onChange={(e) => setShowPass(e.target.checked)}
               />
-              <span>Show passphrase</span>
+              <span>{t("Show passphrase")}</span>
             </label>
           </>
         )}

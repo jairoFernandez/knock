@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { t } from "./i18n";
 
 export interface ConfirmOptions {
   title?: string;
@@ -38,16 +39,16 @@ export function ConfirmDialog({
         onClick={(e) => e.stopPropagation()}
         role="alertdialog"
       >
-        <h2>{title}</h2>
-        <div className="confirm-message">{message}</div>
+        <h2>{t(title)}</h2>
+        <div className="confirm-message">{t(message)}</div>
         <div className="row right">
-          <button onClick={onCancel}>{cancelLabel}</button>
+          <button onClick={onCancel}>{t(cancelLabel)}</button>
           <button
             className={danger ? "danger" : "primary"}
             onClick={onConfirm}
             autoFocus
           >
-            {confirmLabel}
+            {t(confirmLabel)}
           </button>
         </div>
       </div>

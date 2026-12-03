@@ -17,6 +17,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import type { RecentEntry, WorkspaceInfo } from "./types";
 import type { ConfirmOptions } from "./ConfirmDialog";
+import { t } from "./i18n";
 
 interface Props {
   onOpen: (root: string) => void;
@@ -29,13 +30,13 @@ interface Props {
 function timeAgo(unixSecs: number): string {
   const now = Math.floor(Date.now() / 1000);
   const diff = now - unixSecs;
-  if (diff < 60) return "just now";
-  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
-  if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
-  if (diff < 86400 * 30) return `${Math.floor(diff / 86400)}d ago`;
+  if (diff < 60) return t("just now");
+  if (diff < 3600) return t("{n}m ago", { n: Math.floor(diff / 60) });
+  if (diff < 86400) return t("{n}h ago", { n: Math.floor(diff / 3600) });
+  if (diff < 86400 * 30) return t("{n}d ago", { n: Math.floor(diff / 86400) });
   const months = Math.floor(diff / (86400 * 30));
-  if (months < 12) return `${months}mo ago`;
-  return `${Math.floor(months / 12)}y ago`;
+  if (months < 12) return t("{n}mo ago", { n: months });
+  return t("{n}y ago", { n: Math.floor(months / 12) });
 }
 
 function basename(path: string): string {
@@ -64,7 +65,7 @@ function RecentCard({ entry, onOpen, onForget, onToggleFavorite }: RecentCardPro
       <button
         type="button"
         className={`card-fav${entry.favorite ? " on" : ""}`}
-        title={entry.favorite ? "Unpin favorite" : "Pin as favorite"}
+        title={entry.favorite ? t("Unpin favorite") : t("Pin as favorite")}
         onClick={(e) => {
           e.stopPropagation();
           onToggleFavorite(entry.root, !entry.favorite);
@@ -75,8 +76,8 @@ function RecentCard({ entry, onOpen, onForget, onToggleFavorite }: RecentCardPro
       <button
         type="button"
         className="card-drag-handle"
-        title="Drag to reorder"
-        aria-label="Drag to reorder"
+        title={t("Drag to reorder")}
+        aria-label={t("Drag to reorder")}
         {...attributes}
         {...listeners}
       >
@@ -107,11 +108,11 @@ function RecentCard({ entry, onOpen, onForget, onToggleFavorite }: RecentCardPro
         <div className="card-sub" title={entry.root}>
           {entry.root}
         </div>
-        <div className="card-meta">opened {timeAgo(entry.lastOpened)}</div>
+        <div className="card-meta">{t("opened {when}", { when: timeAgo(entry.lastOpened) })}</div>
       </div>
       <button
         className="card-forget"
-        title="Remove from list"
+        title={t("Remove from list")}
         onClick={(e) => {
           e.stopPropagation();
           onForget(entry.root);
@@ -153,9 +154,9 @@ export function Dashboard({ onOpen, onPickDirectory, onCreate, onLoadInfo, confi
   async function forget(root: string) {
     if (confirm) {
       const ok = await confirm({
-        title: "Remove from recents",
-        message: `Remove ${root} from the recents list? This does not delete the workspace on disk.`,
-        confirmLabel: "Remove",
+        title: t("Remove from recents"),
+        message: t("Remove {root} from the recents list? This does not delete the workspace on disk.", { root }),
+        confirmLabel: t("Remove"),
       });
       if (!ok) return;
     }
@@ -210,20 +211,20 @@ export function Dashboard({ onOpen, onPickDirectory, onCreate, onLoadInfo, confi
       <div className="dashboard-inner">
         <div className="dashboard-header">
           <div className="dashboard-mark">KNOCK</div>
-          <div className="dashboard-sub">Pick a workspace to start.</div>
+          <div className="dashboard-sub">{t("Pick a workspace to start.")}</div>
         </div>
 
-        <div className="dashboard-section-title">Actions</div>
+        <div className="dashboard-section-title">{t("Actions")}</div>
         <div className="dashboard-actions">
           <button className="card card-action card-create" onClick={onCreate}>
             <div className="card-icon">+</div>
-            <div className="card-title">New workspace</div>
-            <div className="card-sub">Scaffold a fresh repo</div>
+            <div className="card-title">{t("New workspace")}</div>
+            <div className="card-sub">{t("Scaffold a fresh repo")}</div>
           </button>
           <button className="card card-action" onClick={onPickDirectory}>
             <div className="card-icon">⌂</div>
-            <div className="card-title">Open from disk…</div>
-            <div className="card-sub">Browse for a knock.toml</div>
+            <div className="card-title">{t("Open from disk…")}</div>
+            <div className="card-sub">{t("Browse for a knock.toml")}</div>
           </button>
           <button
             className="card card-action"
@@ -232,15 +233,15 @@ export function Dashboard({ onOpen, onPickDirectory, onCreate, onLoadInfo, confi
           >
             <div className="card-icon">★</div>
             <div className="card-title">
-              {exampleBusy ? "Loading…" : "PokeAPI example"}
+              {exampleBusy ? t("Loading…") : t("PokeAPI example")}
             </div>
-            <div className="card-sub">Try a ready-made workspace</div>
+            <div className="card-sub">{t("Try a ready-made workspace")}</div>
           </button>
         </div>
 
         {favs.length > 0 && (
           <>
-            <div className="dashboard-section-title">Favorites</div>
+            <div className="dashboard-section-title">{t("Favorites")}</div>
             <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd("fav")}>
               <SortableContext items={favs.map((e) => e.root)} strategy={rectSortingStrategy}>
                 <div className="dashboard-grid">
@@ -259,14 +260,14 @@ export function Dashboard({ onOpen, onPickDirectory, onCreate, onLoadInfo, confi
           </>
         )}
 
-        <div className="dashboard-section-title">Projects</div>
+        <div className="dashboard-section-title">{t("Projects")}</div>
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd("rest")}>
           <SortableContext items={rest.map((e) => e.root)} strategy={rectSortingStrategy}>
             <div className="dashboard-grid">
               {loaded && rest.length === 0 && favs.length === 0 && (
                 <div className="card card-placeholder">
-                  <div className="card-title">No recents yet</div>
-                  <div className="card-sub">Open or create a workspace and it shows up here.</div>
+                  <div className="card-title">{t("No recents yet")}</div>
+                  <div className="card-sub">{t("Open or create a workspace and it shows up here.")}</div>
                 </div>
               )}
               {rest.map((entry) => (

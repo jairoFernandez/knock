@@ -1,14 +1,16 @@
 import { useMemo } from "react";
+import { t, useLanguage } from "../i18n";
 import { CopyInline, HistoryList, useHistory, usePersistedField, relTime } from "./shared";
 
 export function CronTool() {
+  const lang = useLanguage();
   const [expr, setExpr] = usePersistedField<string>("knock.tools.cron.expr", "*/5 * * * *");
   const history = useHistory("knock.tools.cron.history");
 
   const { fields, nextFires, error, description } = useMemo(() => {
     try {
       const parts = expr.trim().split(/\s+/);
-      if (parts.length !== 5) throw new Error("Expected 5 fields: minute hour dom month dow");
+      if (parts.length !== 5) throw new Error(t("Expected 5 fields: minute hour dom month dow"));
       const fields = {
         minute: parts[0],
         hour: parts[1],
@@ -22,11 +24,11 @@ export function CronTool() {
     } catch (e) {
       return { fields: null, nextFires: [], error: String(e), description: "" };
     }
-  }, [expr]);
+  }, [expr, lang]);
 
   return (
     <>
-      <label className="tools-label">Cron expression (minute hour dom month dow)</label>
+      <label className="tools-label">{t("Cron expression (minute hour dom month dow)")}</label>
       <input
         type="text"
         className="tools-input"
@@ -40,21 +42,21 @@ export function CronTool() {
       {fields && (
         <>
           <div className="tools-date-grid">
-            <span>Description</span>
+            <span>{t("Description")}</span>
             <span className="tools-mono">{description}</span>
-            <span>Minute</span>
+            <span>{t("Minute")}</span>
             <span className="tools-mono">{fields.minute}</span>
-            <span>Hour</span>
+            <span>{t("Hour")}</span>
             <span className="tools-mono">{fields.hour}</span>
-            <span>Day of month</span>
+            <span>{t("Day of month")}</span>
             <span className="tools-mono">{fields.dom}</span>
-            <span>Month</span>
+            <span>{t("Month")}</span>
             <span className="tools-mono">{fields.month}</span>
-            <span>Day of week</span>
+            <span>{t("Day of week")}</span>
             <span className="tools-mono">{fields.dow}</span>
           </div>
           <div className="tools-output-header">
-            <span>Next fires</span>
+            <span>{t("Next fires")}</span>
           </div>
           <ul className="tools-fires">
             {nextFires.map((d, i) => (
@@ -74,10 +76,10 @@ export function CronTool() {
 
 function describe(parts: string[]): string {
   const [m, h] = parts;
-  if (parts.every((p) => p === "*")) return "Every minute";
-  if (m === "0" && h === "*") return "Every hour at minute 0";
-  if (m.startsWith("*/")) return `Every ${m.slice(2)} minute(s)`;
-  if (m === "0" && /^\d+$/.test(h)) return `Daily at ${h.padStart(2, "0")}:00`;
+  if (parts.every((p) => p === "*")) return t("Every minute");
+  if (m === "0" && h === "*") return t("Every hour at minute 0");
+  if (m.startsWith("*/")) return t("Every {n} minute(s)", { n: m.slice(2) });
+  if (m === "0" && /^\d+$/.test(h)) return t("Daily at {time}", { time: `${h.padStart(2, "0")}:00` });
   return parts.join(" ");
 }
 
@@ -102,7 +104,7 @@ function parseField(field: string, min: number, max: number): number[] {
     } else {
       lo = hi = Number(range);
     }
-    if (!Number.isFinite(lo) || !Number.isFinite(hi)) throw new Error(`Bad field: ${field}`);
+    if (!Number.isFinite(lo) || !Number.isFinite(hi)) throw new Error(t("Bad field: {field}", { field }));
     for (let v = lo; v <= hi; v += step) set.add(v);
   }
   return Array.from(set).sort((a, b) => a - b);

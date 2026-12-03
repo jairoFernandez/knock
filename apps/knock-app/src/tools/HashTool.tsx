@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { t } from "../i18n";
 import { CopyButton, HistoryList, bytesToHex, useHistory, usePersistedField } from "./shared";
 
 type Algo = "MD5" | "SHA-1" | "SHA-256" | "SHA-384" | "SHA-512";
@@ -18,7 +19,7 @@ export function HashTool() {
         try {
           next[algo] = await hash(algo, text);
         } catch (e) {
-          next[algo] = `Error: ${String(e)}`;
+          next[algo] = t("Error: {error}", { error: String(e) });
         }
       }
       if (active) setHashes(next);
@@ -30,14 +31,14 @@ export function HashTool() {
 
   return (
     <>
-      <label className="tools-label">Input</label>
+      <label className="tools-label">{t("Input")}</label>
       <textarea
         className="tools-textarea"
         value={text}
         onChange={(e) => setText(e.target.value)}
         onBlur={() => history.push("hash", text)}
         spellCheck={false}
-        placeholder="Text to hash"
+        placeholder={t("Text to hash")}
       />
       {ALGOS.map((algo) => (
         <div key={algo}>

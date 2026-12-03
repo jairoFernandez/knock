@@ -18,6 +18,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import type { EntryKind, TreeEntry } from "./types";
 import { InlineInput } from "./InlineInput";
+import { t } from "./i18n";
 
 export type SectionKind = "request" | "fragment" | "flow" | "environment";
 
@@ -318,7 +319,7 @@ function FileRow({
         {!isProtected && ctx.onRenameInline && (
           <button
             className="tree-action"
-            title="Rename"
+            title={t("Rename")}
             onClick={(ev) => {
               ev.stopPropagation();
               ctx.setEditing(node.path);
@@ -330,7 +331,7 @@ function FileRow({
         {!isProtected && ctx.onDelete && (
           <button
             className="tree-action tree-delete"
-            title="Delete"
+            title={t("Delete")}
             onClick={(ev) => {
               ev.stopPropagation();
               ctx.onDelete!(node.path);
@@ -413,7 +414,7 @@ function FolderRow({
         {topKind && ctx.onCreateFolder && (
           <button
             className="tree-action"
-            title="New folder here"
+            title={t("New folder here")}
             onClick={(ev) => {
               ev.stopPropagation();
               if (isCollapsed) ctx.toggle(node.path);
@@ -426,7 +427,7 @@ function FolderRow({
         {topKind === "request" && ctx.onAddRequest && (
           <button
             className="tree-action"
-            title="New request here"
+            title={t("New request here")}
             onClick={(ev) => {
               ev.stopPropagation();
               ctx.onAddRequest!(targetOf(node));
@@ -438,7 +439,7 @@ function FolderRow({
         {topKind && topKind !== "request" && ctx.onCreateEntry && (
           <button
             className="tree-action"
-            title={`New ${topKind} here`}
+            title={t(`New ${topKind} here`)}
             onClick={(ev) => {
               ev.stopPropagation();
               if (isCollapsed) ctx.toggle(node.path);
@@ -451,7 +452,7 @@ function FolderRow({
         {ctx.onSetColor && !isSectionRoot && (
           <button
             className="tree-action tree-color"
-            title="Set color"
+            title={t("Set color")}
             style={color ? { color } : undefined}
             onClick={(ev) => {
               ev.stopPropagation();
@@ -464,7 +465,7 @@ function FolderRow({
         {!isSectionRoot && ctx.onRenameInline && (
           <button
             className="tree-action"
-            title="Rename"
+            title={t("Rename")}
             onClick={(ev) => {
               ev.stopPropagation();
               ctx.setEditing(node.path);
@@ -476,7 +477,7 @@ function FolderRow({
         {!isSectionRoot && ctx.onDeleteFolder && (
           <button
             className="tree-action tree-delete"
-            title="Delete folder"
+            title={t("Delete folder")}
             onClick={(ev) => {
               ev.stopPropagation();
               ctx.onDeleteFolder!(node.path);
@@ -648,7 +649,7 @@ function PendingRow({
       </span>
       <InlineInput
         initial=""
-        placeholder={kind === "folder" ? "folder name" : "name"}
+        placeholder={kind === "folder" ? t("folder name") : t("name")}
         onCommit={onCommit}
         onCancel={onCancel}
       />
@@ -794,11 +795,11 @@ export function Tree({
                     {isCollapsed ? "▸" : "▾"}
                   </span>
                 )}
-                <span className="tree-section-label">{sec.label}</span>
+                <span className="tree-section-label">{t(sec.label)}</span>
                 {onCreateFolder && (
                   <button
                     className="tree-section-add"
-                    title="New folder"
+                    title={t("New folder")}
                     onClick={(ev) => {
                       ev.stopPropagation();
                       if (node && isCollapsed) toggle(node.path);
@@ -811,7 +812,7 @@ export function Tree({
                 {sec.kind === "request" && onAddRequest && (
                   <button
                     className="tree-section-add"
-                    title="New request"
+                    title={t("New request")}
                     onClick={(ev) => {
                       ev.stopPropagation();
                       onAddRequest(sec.dir);
@@ -823,7 +824,7 @@ export function Tree({
                 {sec.kind !== "request" && onCreateEntry && (
                   <button
                     className="tree-section-add"
-                    title={`New ${sec.label.toLowerCase().replace(/s$/, "")}`}
+                    title={t(`New ${sec.label.toLowerCase().replace(/s$/, "")}`)}
                     onClick={(ev) => {
                       ev.stopPropagation();
                       if (node && isCollapsed) toggle(node.path);
@@ -856,7 +857,7 @@ export function Tree({
         {otherChildren.length > 0 && (
           <div className="tree-section">
             <div className="tree-section-header">
-              <span className="tree-section-label">Workspace</span>
+              <span className="tree-section-label">{t("Workspace")}</span>
             </div>
             {renderChildren({ ...tree, children: otherChildren }, 0, ctx, null)}
           </div>

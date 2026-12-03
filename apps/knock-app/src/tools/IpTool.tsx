@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { t } from "../i18n";
 import { CopyInline, HistoryList, useHistory, usePersistedField } from "./shared";
 
 export function IpTool() {
@@ -9,53 +10,53 @@ export function IpTool() {
 
   return (
     <>
-      <label className="tools-label">IP / CIDR (v4 only)</label>
+      <label className="tools-label">{t("IP / CIDR (v4 only)")}</label>
       <input
         type="text"
         className="tools-input"
         value={input}
         onChange={(e) => setInput(e.target.value)}
         onBlur={() => history.push("ip", input)}
-        placeholder="192.168.1.0/24 or 10.0.0.5"
+        placeholder={t("192.168.1.0/24 or 10.0.0.5")}
         spellCheck={false}
       />
-      {input && !parsed && <div className="tools-error">Invalid IPv4 or CIDR</div>}
+      {input && !parsed && <div className="tools-error">{t("Invalid IPv4 or CIDR")}</div>}
       {parsed && (
         <div className="tools-date-grid">
-          <span>Address</span>
+          <span>{t("Address")}</span>
           <span className="tools-mono">
             {parsed.addr}
             <CopyInline text={parsed.addr} />
           </span>
-          <span>Decimal</span>
+          <span>{t("Decimal")}</span>
           <span className="tools-mono">{parsed.dec}</span>
-          <span>Binary</span>
+          <span>{t("Binary")}</span>
           <span className="tools-mono">{parsed.bin}</span>
-          <span>Hex</span>
+          <span>{t("Hex")}</span>
           <span className="tools-mono">{parsed.hex}</span>
           {parsed.prefix !== null && (
             <>
-              <span>Prefix</span>
+              <span>{t("Prefix")}</span>
               <span className="tools-mono">/{parsed.prefix}</span>
-              <span>Mask</span>
+              <span>{t("Mask")}</span>
               <span className="tools-mono">{parsed.mask}</span>
-              <span>Wildcard</span>
+              <span>{t("Wildcard")}</span>
               <span className="tools-mono">{parsed.wildcard}</span>
-              <span>Network</span>
+              <span>{t("Network")}</span>
               <span className="tools-mono">
                 {parsed.network}
                 <CopyInline text={parsed.network!} />
               </span>
-              <span>Broadcast</span>
+              <span>{t("Broadcast")}</span>
               <span className="tools-mono">
                 {parsed.broadcast}
                 <CopyInline text={parsed.broadcast!} />
               </span>
-              <span>First host</span>
+              <span>{t("First host")}</span>
               <span className="tools-mono">{parsed.firstHost}</span>
-              <span>Last host</span>
+              <span>{t("Last host")}</span>
               <span className="tools-mono">{parsed.lastHost}</span>
-              <span>Hosts</span>
+              <span>{t("Hosts")}</span>
               <span className="tools-mono">{parsed.hosts}</span>
             </>
           )}

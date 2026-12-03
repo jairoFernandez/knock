@@ -6,6 +6,7 @@ import type {
   GitStateDto,
   WorkingChangeDto,
 } from "./types";
+import { t, tn } from "./i18n";
 
 interface Props {
   root: string;
@@ -39,20 +40,20 @@ function workingLetter(c: WorkingChangeDto): string {
 
 function relDate(unixSecs: number): string {
   const diff = Math.floor(Date.now() / 1000) - unixSecs;
-  if (diff < 60) return "just now";
-  if (diff < 3600) return `${Math.floor(diff / 60)}m`;
-  if (diff < 86400) return `${Math.floor(diff / 3600)}h`;
-  if (diff < 86400 * 30) return `${Math.floor(diff / 86400)}d`;
-  if (diff < 86400 * 365) return `${Math.floor(diff / (86400 * 30))}mo`;
-  return `${Math.floor(diff / (86400 * 365))}y`;
+  if (diff < 60) return t("just now");
+  if (diff < 3600) return t("{n}m", { n: Math.floor(diff / 60) });
+  if (diff < 86400) return t("{n}h", { n: Math.floor(diff / 3600) });
+  if (diff < 86400 * 30) return t("{n}d", { n: Math.floor(diff / 86400) });
+  if (diff < 86400 * 365) return t("{n}mo", { n: Math.floor(diff / (86400 * 30)) });
+  return t("{n}y", { n: Math.floor(diff / (86400 * 365)) });
 }
 
 function shortAgo(msEpoch: number, now: number): string {
   const diff = Math.floor((now - msEpoch) / 1000);
-  if (diff < 5) return "just now";
-  if (diff < 60) return `${diff}s ago`;
-  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
-  return `${Math.floor(diff / 3600)}h ago`;
+  if (diff < 5) return t("just now");
+  if (diff < 60) return t("{n}s ago", { n: diff });
+  if (diff < 3600) return t("{n}m ago", { n: Math.floor(diff / 60) });
+  return t("{n}h ago", { n: Math.floor(diff / 3600) });
 }
 
 export function GitPanel({ root, onOpenFile }: Props) {
@@ -205,8 +206,8 @@ export function GitPanel({ root, onOpenFile }: Props) {
     }
   }
 
-  if (hasGit === null) return <div className="empty">Loading…</div>;
-  if (!hasGit) return <div className="empty">No git repo in this workspace.</div>;
+  if (hasGit === null) return <div className="empty">{t("Loading…")}</div>;
+  if (!hasGit) return <div className="empty">{t("No git repo in this workspace.")}</div>;
 
   return (
     <div className="git-panel">
@@ -214,49 +215,49 @@ export function GitPanel({ root, onOpenFile }: Props) {
 
       <div className="git-statusbar">
         <div className="git-statusbar-row">
-          <span className="git-branch-label">branch</span>
+          <span className="git-branch-label">{t("branch")}</span>
           <span className="git-branch-name">{state?.branch ?? "—"}</span>
           {state?.upstream && (
-            <span className="git-upstream" title={`tracking ${state.upstream}`}>
+            <span className="git-upstream" title={t("tracking {upstream}", { upstream: state.upstream })}>
               ↦ {state.upstream}
             </span>
           )}
           {state && state.ahead > 0 && (
-            <span className="git-ab ahead" title={`${state.ahead} commit(s) to push`}>
+            <span className="git-ab ahead" title={tn(state.ahead, "{count} commit to push", "{count} commits to push")}>
               ↑{state.ahead}
             </span>
           )}
           {state && state.behind > 0 && (
-            <span className="git-ab behind" title={`${state.behind} commit(s) to pull`}>
+            <span className="git-ab behind" title={tn(state.behind, "{count} commit to pull", "{count} commits to pull")}>
               ↓{state.behind}
             </span>
           )}
           <span className="git-statusbar-actions">
-            <button className="git-refresh" onClick={openFolder} title="Reveal in file manager">⌂</button>
-            <button className="git-refresh" onClick={openTerm} title="Open terminal here">▭</button>
-            <button className="git-refresh" onClick={refresh} title="Refresh">↻</button>
+            <button className="git-refresh" onClick={openFolder} title={t("Reveal in file manager")}>⌂</button>
+            <button className="git-refresh" onClick={openTerm} title={t("Open terminal here")}>▭</button>
+            <button className="git-refresh" onClick={refresh} title={t("Refresh")}>↻</button>
           </span>
         </div>
         <div className="git-statusbar-row sub">
           {state && state.changes.length === 0 ? (
-            <span className="git-pill clean">✓ clean</span>
+            <span className="git-pill clean">{t("✓ clean")}</span>
           ) : (
             <span className="git-pill dirty">
-              {state ? `${state.changes.length} change${state.changes.length === 1 ? "" : "s"}` : ""}
+              {state ? tn(state.changes.length, "{count} change", "{count} changes") : ""}
               {state && state.stagedCount > 0 && (
-                <span className="git-pill-sub"> · {state.stagedCount} staged</span>
+                <span className="git-pill-sub"> · {state.stagedCount} {t("staged")}</span>
               )}
             </span>
           )}
           {lastRefreshAt && (
             <span className="git-refresh-time" title={new Date(lastRefreshAt).toLocaleTimeString()}>
-              updated {shortAgo(lastRefreshAt, now)}
+              {t("updated")} {shortAgo(lastRefreshAt, now)}
             </span>
           )}
         </div>
         {state?.lastCommitSubject && (
           <div className="git-statusbar-row last-commit" title={state.lastCommitSubject}>
-            <span className="git-last-label">last</span>
+            <span className="git-last-label">{t("last")}</span>
             {state.lastCommitShort && (
               <span className="git-last-short">{state.lastCommitShort}</span>
             )}
@@ -270,23 +271,23 @@ export function GitPanel({ root, onOpenFile }: Props) {
 
       <div className="git-remotes-section">
         <div className="section-header git-remotes-header">
-          <span>Remotes · {remotes.length}</span>
+          <span>{t("Remotes")} · {remotes.length}</span>
           {!showAddRemote && (
             <button className="link-btn" onClick={() => setShowAddRemote(true)} disabled={busy}>
-              + Add
+              {t("+ Add")}
             </button>
           )}
         </div>
         {remotes.length === 0 && !showAddRemote && (
           <div className="git-remote-empty">
             <div className="git-remote-empty-msg">
-              No remotes yet. Push your work to GitHub/GitLab/etc.
+              {t("No remotes yet. Push your work to GitHub/GitLab/etc.")}
             </div>
             <ol className="git-remote-steps">
-              <li>Create an empty repo on your host (no README/license).</li>
-              <li>Copy its URL (e.g. <code>git@github.com:you/knock-ws.git</code>).</li>
-              <li>Click <b>+ Add</b>, paste the URL, save.</li>
-              <li>Then in a terminal: <code>git push -u origin {state?.branch ?? "main"}</code></li>
+              <li>{t("Create an empty repo on your host (no README/license).")}</li>
+              <li>{t("Copy its URL (e.g.")} <code>git@github.com:you/knock-ws.git</code>).</li>
+              <li>{t("Click")} <b>{t("+ Add")}</b>, {t("paste the URL, save.")}</li>
+              <li>{t("Then in a terminal")}: <code>git push -u origin {state?.branch ?? "main"}</code></li>
             </ol>
           </div>
         )}
@@ -303,14 +304,14 @@ export function GitPanel({ root, onOpenFile }: Props) {
               type="text"
               value={remoteName}
               onChange={(e) => setRemoteName(e.target.value)}
-              placeholder="origin"
+              placeholder={t("origin")}
             />
             <input
               className="git-remote-input wide"
               type="text"
               value={remoteUrl}
               onChange={(e) => setRemoteUrl(e.target.value)}
-              placeholder="git@github.com:you/repo.git"
+              placeholder={t("git@github.com:you/repo.git")}
               autoFocus
               onKeyDown={(e) => {
                 if (e.key === "Enter") addRemote();
@@ -319,18 +320,18 @@ export function GitPanel({ root, onOpenFile }: Props) {
             />
             <div className="git-remote-actions">
               <button onClick={() => setShowAddRemote(false)} disabled={busy}>
-                Cancel
+                {t("Cancel")}
               </button>
               <button
                 className="primary"
                 onClick={addRemote}
                 disabled={busy || !remoteName.trim() || !remoteUrl.trim()}
               >
-                Add remote
+                {t("Add remote")}
               </button>
             </div>
             <div className="git-remote-hint">
-              After adding: open a terminal in this workspace and run
+              {t("After adding: open a terminal in this workspace and run")}
               <code> git push -u {remoteName.trim() || "origin"} {state?.branch ?? "main"}</code>
             </div>
           </div>
@@ -339,15 +340,15 @@ export function GitPanel({ root, onOpenFile }: Props) {
 
       <div className="git-working">
         <div className="section-header git-working-header">
-          <span>Working tree {state ? `· ${state.changes.length}` : ""}</span>
+          <span>{t("Working tree")} {state ? `· ${state.changes.length}` : ""}</span>
           {state && state.changes.length > 0 && (
             <button className="link-btn" onClick={stageAll} disabled={busy}>
-              Stage all
+              {t("Stage all")}
             </button>
           )}
         </div>
         {state && state.changes.length === 0 && (
-          <div className="empty git-clean">working tree clean</div>
+          <div className="empty git-clean">{t("working tree clean")}</div>
         )}
         {state?.changes.map((c) => {
           const cls = workingClass(c);
@@ -360,7 +361,7 @@ export function GitPanel({ root, onOpenFile }: Props) {
                   e.stopPropagation();
                   toggleStage(c);
                 }}
-                title={staged ? "Unstage" : "Stage"}
+                title={staged ? t("Unstage") : t("Stage")}
                 disabled={busy}
               >
                 {staged ? "−" : "+"}
@@ -369,7 +370,7 @@ export function GitPanel({ root, onOpenFile }: Props) {
               <span
                 className="git-file-path clickable"
                 onClick={() => onOpenFile?.(c.path)}
-                title="Open file"
+                title={t("Open file")}
               >
                 {c.path}
               </span>
@@ -382,7 +383,7 @@ export function GitPanel({ root, onOpenFile }: Props) {
         <div className="git-commit-form">
           <textarea
             className="git-commit-msg"
-            placeholder="Commit message"
+            placeholder={t("Commit message")}
             value={message}
             onChange={(e) => setMessage(e.target.value)}
             onKeyDown={(e) => {
@@ -395,15 +396,15 @@ export function GitPanel({ root, onOpenFile }: Props) {
             onClick={commit}
             disabled={busy || !message.trim()}
           >
-            Commit {state.stagedCount}
+            {t("Commit")} {state.stagedCount}
           </button>
         </div>
       )}
 
       <div className="git-commits">
-        <div className="section-header">History · {commits.length}</div>
+        <div className="section-header">{t("History")} · {commits.length}</div>
         {commits.length === 0 && (
-          <div className="empty">No commits yet. Stage and commit to begin.</div>
+          <div className="empty">{t("No commits yet. Stage and commit to begin.")}</div>
         )}
         {commits.map((c) => (
           <div
@@ -426,7 +427,7 @@ export function GitPanel({ root, onOpenFile }: Props) {
 
       {selectedHash && changes.length > 0 && (
         <div className="git-detail">
-          <div className="section-header">Files · {changes.length}</div>
+          <div className="section-header">{t("Files")} · {changes.length}</div>
           <div className="git-files">
             {changes.map((c) => (
               <div
@@ -444,7 +445,7 @@ export function GitPanel({ root, onOpenFile }: Props) {
                       e.stopPropagation();
                       onOpenFile(c.path);
                     }}
-                    title="Open in editor"
+                    title={t("Open in editor")}
                   >
                     ↗
                   </button>
@@ -457,7 +458,7 @@ export function GitPanel({ root, onOpenFile }: Props) {
 
       {selectedFile && diff && (
         <div className="git-diff">
-          <div className="section-header">Diff</div>
+          <div className="section-header">{t("Diff")}</div>
           <pre>{highlightDiff(diff)}</pre>
         </div>
       )}

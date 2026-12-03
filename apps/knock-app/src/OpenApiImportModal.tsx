@@ -7,6 +7,7 @@ import type {
   OpenApiSource,
   TreeEntry,
 } from "./types";
+import { t } from "./i18n";
 
 interface Props {
   root: string;
@@ -56,7 +57,7 @@ export function OpenApiImportModal({ root, onDone, onCancel }: Props) {
           ? { kind: "url", value: url.trim() }
           : { kind: "file", value: filePath };
       if (!source.value) {
-        throw new Error(tab === "url" ? "Enter a URL" : "Pick a file");
+        throw new Error(tab === "url" ? t("Enter a URL") : t("Pick a file"));
       }
       const bytes = await invoke<number[]>("openapi_fetch", { source });
       const b64 = bytesToBase64(bytes);
@@ -120,25 +121,25 @@ export function OpenApiImportModal({ root, onDone, onCancel }: Props) {
         onClick={(e) => e.stopPropagation()}
         style={{ width: "min(900px, 92vw)", maxHeight: "90vh", display: "flex", flexDirection: "column" }}
       >
-        <h2>Import OpenAPI</h2>
+        <h2>{t("Import OpenAPI")}</h2>
         <div className="row" style={{ gap: 8, marginBottom: 8 }}>
           <button
             className={tab === "url" ? "primary" : ""}
             onClick={() => setTab("url")}
           >
-            From URL
+            {t("From URL")}
           </button>
           <button
             className={tab === "file" ? "primary" : ""}
             onClick={() => setTab("file")}
           >
-            From file
+            {t("From file")}
           </button>
         </div>
 
         {tab === "url" ? (
           <label>
-            Spec URL
+            {t("Spec URL")}
             <input
               type="text"
               value={url}
@@ -148,7 +149,7 @@ export function OpenApiImportModal({ root, onDone, onCancel }: Props) {
           </label>
         ) : (
           <label>
-            Spec file
+            {t("Spec file")}
             <div className="row">
               <input
                 type="text"
@@ -156,14 +157,14 @@ export function OpenApiImportModal({ root, onDone, onCancel }: Props) {
                 onChange={(e) => setFilePath(e.target.value)}
                 placeholder="/path/to/openapi.json"
               />
-              <button onClick={pickFile}>Browse…</button>
+              <button onClick={pickFile}>{t("Browse…")}</button>
             </div>
           </label>
         )}
 
         <div className="row" style={{ gap: 8, marginTop: 8 }}>
           <button onClick={doPreview} disabled={busy}>
-            {busy && !preview ? "Loading…" : "Preview"}
+            {busy && !preview ? t("Loading…") : t("Preview")}
           </button>
         </div>
 
@@ -173,14 +174,14 @@ export function OpenApiImportModal({ root, onDone, onCancel }: Props) {
           <div style={{ marginTop: 12, overflow: "auto", flex: 1 }}>
             <div className="row" style={{ justifyContent: "space-between", alignItems: "baseline" }}>
               <div>
-                <strong>{preview.title ?? "Untitled"}</strong>
+                <strong>{preview.title ?? t("Untitled")}</strong>
                 <span style={{ marginLeft: 8, opacity: 0.7 }}>
-                  {preview.specFormat} · v{preview.specVersion} · {preview.operations.length} ops
+                  {preview.specFormat} · v{preview.specVersion} · {preview.operations.length} {t("ops")}
                 </span>
               </div>
               <div className="row" style={{ gap: 4 }}>
-                <button onClick={() => toggleAll(true)}>All</button>
-                <button onClick={() => toggleAll(false)}>None</button>
+                <button onClick={() => toggleAll(true)}>{t("All")}</button>
+                <button onClick={() => toggleAll(false)}>{t("None")}</button>
               </div>
             </div>
 
@@ -189,7 +190,7 @@ export function OpenApiImportModal({ root, onDone, onCancel }: Props) {
                 className="error"
                 style={{ background: "#5a4413", color: "#fde68a", marginTop: 8 }}
               >
-                Some selected requests were edited locally. Importing will overwrite them.
+                {t("Some selected requests were edited locally. Importing will overwrite them.")}
               </div>
             )}
 
@@ -197,11 +198,11 @@ export function OpenApiImportModal({ root, onDone, onCancel }: Props) {
               <thead>
                 <tr style={{ textAlign: "left", opacity: 0.7 }}>
                   <th></th>
-                  <th>Status</th>
-                  <th>Method</th>
-                  <th>Path</th>
-                  <th>Operation</th>
-                  <th>Tag</th>
+                  <th>{t("Status")}</th>
+                  <th>{t("Method")}</th>
+                  <th>{t("Path")}</th>
+                  <th>{t("Operation")}</th>
+                  <th>{t("Tag")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -222,14 +223,14 @@ export function OpenApiImportModal({ root, onDone, onCancel }: Props) {
 
         <div className="row right" style={{ marginTop: 12 }}>
           <button onClick={onCancel} disabled={busy}>
-            Cancel
+            {t("Cancel")}
           </button>
           <button
             className="primary"
             onClick={applyImport}
             disabled={busy || !preview}
           >
-            {busy && preview ? "Importing…" : "Import selected"}
+            {busy && preview ? t("Importing…") : t("Import selected")}
           </button>
         </div>
       </div>
@@ -275,7 +276,7 @@ function OperationRow({
         </span>
         {op.existingWasManuallyEdited && (
           <span
-            title="Edited locally"
+            title={t("Edited locally")}
             style={{ marginLeft: 4, color: "#fde68a" }}
           >
             ⚠

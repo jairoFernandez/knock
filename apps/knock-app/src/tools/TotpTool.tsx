@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { t } from "../i18n";
 import { parseTotpInput, secondsRemaining, totp, type TotpConfig } from "../security/totp";
 import { CopyButton } from "./shared";
 import { LocalOnlyNote } from "./securityUi";
@@ -46,17 +47,17 @@ export function TotpTool() {
 
   return (
     <>
-      <label className="tools-label">Secret or otpauth:// URI</label>
+      <label className="tools-label">{t("Secret or otpauth:// URI")}</label>
       <input
         type="password"
         className="tools-input"
         value={input}
         onChange={(e) => setInput(e.target.value)}
-        placeholder="JBSWY3DPEHPK3PXP  or  otpauth://totp/Issuer:user?secret=…"
+        placeholder={t("JBSWY3DPEHPK3PXP  or  otpauth://totp/Issuer:user?secret=…")}
         spellCheck={false}
         autoComplete="off"
       />
-      {parsed && "error" in parsed && <div className="tools-error">{parsed.error}</div>}
+      {parsed && "error" in parsed && <div className="tools-error">{t(parsed.error)}</div>}
       {cfg && codes && (
         <>
           {(cfg.issuer || cfg.account) && (
@@ -74,18 +75,17 @@ export function TotpTool() {
             <div style={{ width: `${pct}%` }} />
           </div>
           <div className="sec-totp-meta">
-            <span>{remaining}s left</span>
+            <span>{t("{count}s left", { count: remaining })}</span>
             <span>
-              prev <code>{codes.prev}</code> · next <code>{codes.next}</code>
+              {t("prev")} <code>{codes.prev}</code> · {t("next")} <code>{codes.next}</code>
             </span>
           </div>
           <div className="tools-hint">
-            {cfg.algorithm} · {cfg.digits} digits · {cfg.period}s period. Servers usually also accept the previous
-            code to allow for clock drift.
+            {t("{algorithm} · {digits} digits · {period}s period. Servers usually also accept the previous code to allow for clock drift.", { algorithm: cfg.algorithm, digits: cfg.digits, period: cfg.period })}
           </div>
         </>
       )}
-      <LocalOnlyNote>The secret stays in memory only; codes are computed on this device.</LocalOnlyNote>
+      <LocalOnlyNote>{t("The secret stays in memory only; codes are computed on this device.")}</LocalOnlyNote>
     </>
   );
 }

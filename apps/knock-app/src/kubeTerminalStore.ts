@@ -7,6 +7,7 @@
 // only die on RunEvent::Exit or explicit close.
 
 import { invoke } from "@tauri-apps/api/core";
+import { activeBase, resolvedTokens, subscribePreferences } from "./preferences";
 import { readClipboard, writeClipboard } from "./clipboard";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { Terminal, type IBufferCell, type IMarker } from "@xterm/xterm";
@@ -61,13 +62,9 @@ export function shortcutLabel(key: string, opts: { shift?: boolean } = {}): stri
   return `Ctrl+${opts.shift ? "Shift+" : ""}${key.toUpperCase()}`;
 }
 
-export const TERMINAL_BG = "#121418";
-
-const TERMINAL_THEME = {
-  background: TERMINAL_BG,
+const DARK_ANSI = {
   foreground: "#e3e6ec",
   cursor: "#8fb4ff",
-  cursorAccent: TERMINAL_BG,
   selectionBackground: "rgba(122, 162, 255, 0.32)",
   selectionInactiveBackground: "rgba(122, 162, 255, 0.16)",
   scrollbarSliderBackground: "rgba(255, 255, 255, 0.10)",
@@ -90,6 +87,38 @@ const TERMINAL_THEME = {
   brightCyan: "#7ee7ee",
   brightWhite: "#ffffff",
 };
+
+const LIGHT_ANSI = {
+  foreground: "#2a2d35",
+  cursor: "#3a62d6",
+  selectionBackground: "rgba(58, 98, 214, 0.22)",
+  selectionInactiveBackground: "rgba(58, 98, 214, 0.12)",
+  scrollbarSliderBackground: "rgba(0, 0, 0, 0.12)",
+  scrollbarSliderHoverBackground: "rgba(0, 0, 0, 0.2)",
+  scrollbarSliderActiveBackground: "rgba(0, 0, 0, 0.26)",
+  black: "#2a2d35",
+  red: "#c4283c",
+  green: "#2b8a3e",
+  yellow: "#a86a00",
+  blue: "#2f5fcf",
+  magenta: "#8b3fc9",
+  cyan: "#0f7a8a",
+  white: "#8a8f9c",
+  brightBlack: "#5c6370",
+  brightRed: "#e03e52",
+  brightGreen: "#37a14d",
+  brightYellow: "#c27c00",
+  brightBlue: "#4a78e8",
+  brightMagenta: "#a259dc",
+  brightCyan: "#1592a4",
+  brightWhite: "#1e2129",
+};
+
+/** xterm colors for the active app theme; the background follows its terminal token. */
+export function terminalTheme() {
+  const bg = resolvedTokens()["--terminal-bg"];
+  return { ...(activeBase() === "light" ? LIGHT_ANSI : DARK_ANSI), background: bg, cursorAccent: bg };
+}
 
 const SEARCH_DECORATIONS = {
   matchBackground: "#5c4a1a",
@@ -470,7 +499,7 @@ class Store {
         "ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Monaco, 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace",
       fontSize: 13,
       lineHeight: 1.3,
-      theme: TERMINAL_THEME,
+      theme: terminalTheme(),
       cursorBlink: true,
       cursorStyle: "bar",
       cursorWidth: 2,
@@ -1304,6 +1333,11 @@ class Store {
 }
 
 export const terminalStore = new Store();
+
+subscribePreferences(() => {
+  const theme = terminalTheme();
+  for (const entry of terminalStore.terminals.values()) entry.term.options.theme = theme;
+});
 
 /** List the shells the embedded PTY can launch on this OS. Cached after first call. */
 let shellsCache: ShellInfo[] | null = null;

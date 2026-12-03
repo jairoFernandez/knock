@@ -4,6 +4,7 @@ import type { ResponseDto } from "./types";
 import { statusClass, statusText } from "./statusText";
 import { JsonTree } from "./JsonTree";
 import { selectJson } from "./jsonSelect";
+import { t } from "./i18n";
 
 interface Props {
   response: ResponseDto;
@@ -16,11 +17,11 @@ interface Props {
 
 function timeAgo(ms: number): string {
   const diff = Math.floor((Date.now() - ms) / 1000);
-  if (diff < 5) return "now";
-  if (diff < 60) return `${diff}s ago`;
-  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
-  if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
-  return `${Math.floor(diff / 86400)}d ago`;
+  if (diff < 5) return t("now");
+  if (diff < 60) return t("{n}s ago", { n: diff });
+  if (diff < 3600) return t("{n}m ago", { n: Math.floor(diff / 60) });
+  if (diff < 86400) return t("{n}h ago", { n: Math.floor(diff / 3600) });
+  return t("{n}d ago", { n: Math.floor(diff / 86400) });
 }
 
 function shortStatusClass(code: number): string {
@@ -87,14 +88,14 @@ function CopyButton({
     <button
       type="button"
       onClick={() => copy(typeof text === "function" ? text() : text)}
-      title={title ?? "Copy to clipboard"}
+      title={title ?? t("Copy to clipboard")}
       className="resp-copy-btn"
       style={{
         fontSize: compact ? 10 : 11,
         padding: compact ? "2px 6px" : "3px 8px",
       }}
     >
-      {copied ? "Copied!" : label}
+      {copied ? t("Copied!") : t(label)}
     </button>
   );
 }
@@ -143,14 +144,14 @@ export function ResponseView({
         <span style={{ marginLeft: "auto", display: "flex", gap: 4 }}>
           <CopyButton
             text={() => bodyText}
-            label="Copy body"
-            title="Copy response body as text"
+            label={t("Copy body")}
+            title={t("Copy response body as text")}
             compact
           />
           <CopyButton
             text={() => formatAll(response, bodyText)}
-            label="Copy all"
-            title="Copy status, headers, body"
+            label={t("Copy all")}
+            title={t("Copy status, headers, body")}
             compact
           />
         </span>
@@ -158,14 +159,14 @@ export function ResponseView({
 
       {history.length > 1 && (
         <div className="resp-history">
-          <span className="resp-history-label">History</span>
+          <span className="resp-history-label">{t("History")}</span>
           <div className="resp-history-list">
             {history.map((run, idx) => ({ run, idx })).reverse().map(({ run, idx }) => (
               <button
                 key={idx}
                 className={`resp-history-chip ${idx === activeIdx ? "active" : ""} ${shortStatusClass(run.response.status)}`}
                 onClick={() => onSelectRun?.(idx)}
-                title={`Run #${idx + 1} · ${run.response.status} · ${new Date(run.at).toLocaleString()}`}
+                title={t("Run #{n} · {status} · {when}", { n: idx + 1, status: run.response.status, when: new Date(run.at).toLocaleString() })}
               >
                 {run.response.status}
               </button>
@@ -175,9 +176,9 @@ export function ResponseView({
             <button
               className="resp-history-clear"
               onClick={onClearHistory}
-              title="Clear history"
+              title={t("Clear history")}
             >
-              clear
+              {t("clear")}
             </button>
           )}
         </div>
@@ -185,13 +186,13 @@ export function ResponseView({
 
       <div className="tab-strip">
         <button className={tab === "body" ? "tab active" : "tab"} onClick={() => setTab("body")}>
-          Body
+          {t("Body")}
         </button>
         <button className={tab === "headers" ? "tab active" : "tab"} onClick={() => setTab("headers")}>
-          Headers <span className="badge">{response.headers.length}</span>
+          {t("Headers")} <span className="badge">{response.headers.length}</span>
         </button>
         <button className={tab === "info" ? "tab active" : "tab"} onClick={() => setTab("info")}>
-          Info
+          {t("Info")}
         </button>
 
         {tab === "body" && (
@@ -199,23 +200,23 @@ export function ResponseView({
             <button
               className={viewMode === "auto" ? "active" : ""}
               onClick={() => setViewMode("auto")}
-              title="Auto: render image/json/text"
+              title={t("Auto: render image/json/text")}
             >
-              Auto
+              {t("Auto")}
             </button>
             <button
               className={viewMode === "text" ? "active" : ""}
               onClick={() => setViewMode("text")}
-              title="Force text decode"
+              title={t("Force text decode")}
             >
-              Text
+              {t("Text")}
             </button>
             <button
               className={viewMode === "raw" ? "active" : ""}
               onClick={() => setViewMode("raw")}
-              title="Raw base64"
+              title={t("Raw base64")}
             >
-              Raw
+              {t("Raw")}
             </button>
           </div>
         )}
@@ -249,7 +250,7 @@ function BodyPane({ response, contentType, mode }: BodyPaneProps) {
       <div className="image-body">
         <img
           src={`data:${ct};base64,${response.bodyBase64}`}
-          alt="Response image"
+          alt={t("Response image")}
         />
         <div className="image-meta">
           <span>{ct}</span>
@@ -263,8 +264,8 @@ function BodyPane({ response, contentType, mode }: BodyPaneProps) {
       <div className="binary-body">
         <div className="binary-icon">⌀</div>
         <div className="binary-text">
-          <div>Binary response · {bareContentType(contentType)}</div>
-          <div className="binary-hint">Switch to Raw to see the base64.</div>
+          <div>{t("Binary response")} · {bareContentType(contentType)}</div>
+          <div className="binary-hint">{t("Switch to Raw to see the base64.")}</div>
         </div>
       </div>
     );
@@ -316,35 +317,35 @@ function JsonBody({ value }: { value: unknown }) {
           type="text"
           value={selector}
           onChange={(e) => setSelector(e.target.value)}
-          placeholder="selector e.g. results[*].name, *.url, **.id"
+          placeholder={t("selector e.g. results[*].name, *.url, **.id")}
           spellCheck={false}
         />
         <div className="json-view-toggle">
           <button
             className={view === "tree" ? "active" : ""}
             onClick={() => setView("tree")}
-            title="Collapsible tree"
+            title={t("Collapsible tree")}
           >
-            Tree
+            {t("Tree")}
           </button>
           <button
             className={view === "pretty" ? "active" : ""}
             onClick={() => setView("pretty")}
-            title="Pretty-printed JSON"
+            title={t("Pretty-printed JSON")}
           >
-            Pretty
+            {t("Pretty")}
           </button>
         </div>
         <CopyButton
           text={() => JSON.stringify(display, null, 2)}
-          label="Copy JSON"
-          title={selected.isFiltered ? "Copy filtered JSON" : "Copy JSON"}
+          label={t("Copy JSON")}
+          title={selected.isFiltered ? t("Copy filtered JSON") : t("Copy JSON")}
           compact
         />
       </div>
       {selErr && <div className="json-sel-err">{selErr}</div>}
       {selected.isFiltered && Array.isArray(display) && display.length === 0 && (
-        <div className="json-sel-empty">no matches</div>
+        <div className="json-sel-empty">{t("no matches")}</div>
       )}
       <div className="json-body-content">
         {view === "tree" ? (
@@ -367,13 +368,13 @@ function HeadersPane({ response }: { response: ResponseDto }) {
   return (
     <div className="resp-headers">
       <div style={{ display: "flex", justifyContent: "flex-end", padding: "4px 8px" }}>
-        <CopyButton text={headerText} label="Copy headers" compact />
+        <CopyButton text={headerText} label={t("Copy headers")} compact />
       </div>
       {response.headers.map(([k, v], i) => (
         <div className="resp-header-row" key={i}>
           <span className="resp-header-key">{k}</span>
           <span className="resp-header-value">{v}</span>
-          <CopyButton text={v} label="⧉" title={`Copy "${k}"`} compact />
+          <CopyButton text={v} label="⧉" title={t("Copy \"{key}\"", { key: k })} compact />
         </div>
       ))}
     </div>
@@ -394,14 +395,14 @@ function InfoPane({
     ["Method", response.method],
     ["URL", response.url],
     ["Elapsed", `${response.elapsedMs} ms`],
-    ["Content-Type", contentType || "(none)"],
+    ["Content-Type", contentType || t("(none)")],
     ["Body size", size],
   ];
   return (
     <div className="resp-info">
       {rows.map(([k, v], i) => (
         <div className="info-row" key={i}>
-          <span className="info-key">{k}</span>
+          <span className="info-key">{t(k)}</span>
           <span className="info-value">{v}</span>
         </div>
       ))}

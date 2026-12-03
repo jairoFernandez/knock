@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { t, tn } from "./i18n";
 import type { NoteScope } from "./notesModel";
 import { backlinksOf, innerOf, refLabel, refTo, type NoteLink, type NotesIndex } from "./noteRefs";
 
@@ -33,8 +34,8 @@ function uniqueLinks(links: readonly NoteLink[]): NoteLink[] {
 }
 
 function linkTitle(l: NoteLink): string {
-  if (l.kind === "broken") return "Nothing with this name: click to create the note";
-  if (l.heading_found === false) return `${l.target} has no heading "${l.heading}"`;
+  if (l.kind === "broken") return t("Nothing with this name: click to create the note");
+  if (l.heading_found === false) return t("{target} has no heading \"{heading}\"", { target: l.target, heading: l.heading ?? "" });
   return l.scope ? `${l.scope}: ${l.target}` : l.target;
 }
 
@@ -87,11 +88,11 @@ export function NoteLinksPanel({ index, scope, name, encrypted, onFollow, onOpen
   }
 
   const summary = [
-    `${backlinks.length} backlink${backlinks.length === 1 ? "" : "s"}`,
+    tn(backlinks.length, "{count} backlink", "{count} backlinks"),
     encrypted
-      ? `${relations.length} relation${relations.length === 1 ? "" : "s"}`
-      : `${links.length} link${links.length === 1 ? "" : "s"}`,
-    ...(broken ? [`${broken} broken`] : []),
+      ? tn(relations.length, "{count} relation", "{count} relations")
+      : tn(links.length, "{count} link", "{count} links"),
+    ...(broken ? [t("{count} broken", { count: broken })] : []),
   ].join(" · ");
 
   return (
@@ -102,8 +103,8 @@ export function NoteLinksPanel({ index, scope, name, encrypted, onFollow, onOpen
       {open && (
         <div className="notes-links-body">
           <div className="notes-links-col">
-            <div className="notes-section-title">Linked from</div>
-            {backlinks.length === 0 && <div className="notes-links-empty">No note links here</div>}
+            <div className="notes-section-title">{t("Linked from")}</div>
+            {backlinks.length === 0 && <div className="notes-links-empty">{t("No note links here")}</div>}
             <div className="notes-chips">
               {backlinks.map((b) => (
                 <button
@@ -119,11 +120,11 @@ export function NoteLinksPanel({ index, scope, name, encrypted, onFollow, onOpen
             </div>
           </div>
           <div className="notes-links-col">
-            <div className="notes-section-title">{encrypted ? "Relations" : "Links to"}</div>
+            <div className="notes-section-title">{encrypted ? t("Relations") : t("Links to")}</div>
             {encrypted ? (
               <>
                 <div className="notes-links-empty">
-                  Stored unencrypted, visible while the note is locked. Links in its text are never indexed.
+                  {t("Stored unencrypted, visible while the note is locked. Links in its text are never indexed.")}
                 </div>
                 <div className="notes-chips">
                   {relations.map((r, i) => (
@@ -131,7 +132,7 @@ export function NoteLinksPanel({ index, scope, name, encrypted, onFollow, onOpen
                       <button onClick={() => onFollow(r)}>{refLabel(r)}</button>
                       <button
                         className="notes-chip-remove"
-                        aria-label={`Remove relation ${r}`}
+                        aria-label={t("Remove relation {name}", { name: r })}
                         disabled={busy}
                         onClick={() => void saveRelations(relations.filter((x) => x !== r))}
                       >
@@ -151,7 +152,7 @@ export function NoteLinksPanel({ index, scope, name, encrypted, onFollow, onOpen
                   <input
                     className="kube-input"
                     list="notes-relation-options"
-                    placeholder="Note, request:… or flow:…"
+                    placeholder={t("Note, request:… or flow:…")}
                     value={draft}
                     onChange={(e) => setDraft(e.target.value)}
                   />
@@ -161,13 +162,13 @@ export function NoteLinksPanel({ index, scope, name, encrypted, onFollow, onOpen
                     ))}
                   </datalist>
                   <button type="submit" disabled={busy || !draft.trim()}>
-                    Add
+                    {t("Add")}
                   </button>
                 </form>
               </>
             ) : (
               <>
-                {links.length === 0 && <div className="notes-links-empty">Type [[ to link a note</div>}
+                {links.length === 0 && <div className="notes-links-empty">{t("Type [[ to link a note")}</div>}
                 <div className="notes-chips">
                   {links.map((l) => (
                     <button

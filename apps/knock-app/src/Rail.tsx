@@ -1,3 +1,5 @@
+import { t } from "./i18n";
+
 export type GlobalRailMode = "requests" | "kube" | "notes";
 export type ProjectRailMode = "workspace" | "files" | "git" | "mock" | "notes";
 
@@ -106,7 +108,7 @@ export function GlobalRail({ mode, onChange }: GlobalProps) {
           key={item.mode}
           className={`rail-btn ${mode === item.mode ? "active" : ""}`}
           onClick={() => onChange(item.mode)}
-          title={item.label}
+          title={t(item.label)}
         >
           {item.icon}
         </button>
@@ -128,7 +130,7 @@ export function ProjectRail({ mode, onChange }: ProjectProps) {
           key={item.mode}
           className={`rail-btn ${mode === item.mode ? "active" : ""}`}
           onClick={() => onChange(item.mode)}
-          title={item.label}
+          title={t(item.label)}
         >
           {item.icon}
         </button>
@@ -150,7 +152,7 @@ export function Rail({ mode, onChange }: LegacyProps) {
           key={item.mode}
           className={`rail-btn ${mode === item.mode ? "active" : ""}`}
           onClick={() => onChange(item.mode)}
-          title={item.label}
+          title={t(item.label)}
         >
           {item.icon}
         </button>

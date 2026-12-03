@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { t } from "../i18n";
 import { CopyButton, HighlightedJsonEditor, HistoryList, useHistory, usePersistedField } from "./shared";
 
 type Mode = "pem-to-jwk" | "jwk-to-pem";
@@ -14,7 +15,7 @@ export function JwkTool() {
       if (mode === "pem-to-jwk") return pemToJwk(input);
       return jwkToPem(input);
     } catch (e) {
-      return `Error: ${String(e)}`;
+      return t("Error: {error}", { error: String(e) });
     }
   }, [input, mode]);
 
@@ -28,10 +29,9 @@ export function JwkTool() {
         ))}
       </div>
       <div className="tools-warning">
-        Conversion only — does not verify or sign. RSA/EC public keys best supported. Components
-        extracted from PEM via ASN.1 are not implemented; paste a JWK to convert to a JSON layout.
+        {t("Conversion only — does not verify or sign. RSA/EC public keys best supported. Components extracted from PEM via ASN.1 are not implemented; paste a JWK to convert to a JSON layout.")}
       </div>
-      <label className="tools-label">Input</label>
+      <label className="tools-label">{t("Input")}</label>
       {mode === "jwk-to-pem" ? (
         <HighlightedJsonEditor value={input} onChange={setInput} />
       ) : (
@@ -45,7 +45,7 @@ export function JwkTool() {
         />
       )}
       <div className="tools-output-header">
-        <span>Output</span>
+        <span>{t("Output")}</span>
         <CopyButton text={output} />
       </div>
       <textarea className="tools-textarea tools-output tools-textarea-tall" value={output} readOnly spellCheck={false} />
@@ -60,7 +60,7 @@ function pemToJwk(pem: string): string {
     .replace(/-----BEGIN [^-]+-----/g, "")
     .replace(/-----END [^-]+-----/g, "")
     .replace(/\s+/g, "");
-  if (!body) throw new Error("Empty PEM body");
+  if (!body) throw new Error(t("Empty PEM body"));
   // Without full ASN.1, just present base64-decoded as opaque DER reference
   return JSON.stringify(
     {
@@ -76,9 +76,9 @@ function pemToJwk(pem: string): string {
 function jwkToPem(jwkJson: string): string {
   const jwk = JSON.parse(jwkJson);
   if (jwk.kty !== "RSA") {
-    throw new Error("Only RSA JWK → PEM supported here (provide kty=RSA, n, e).");
+    throw new Error(t("Only RSA JWK → PEM supported here (provide kty=RSA, n, e)."));
   }
-  if (!jwk.n || !jwk.e) throw new Error("JWK needs n and e");
+  if (!jwk.n || !jwk.e) throw new Error(t("JWK needs n and e"));
   // Build a SubjectPublicKeyInfo DER for RSA public key
   const n = b64UrlToBytes(jwk.n);
   const e = b64UrlToBytes(jwk.e);

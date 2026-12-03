@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { t, tn } from "../i18n";
 import { scanSecrets } from "../security/secrets";
 import { LocalOnlyNote, SeverityChip } from "./securityUi";
 
@@ -11,17 +12,17 @@ export function SecretScanTool() {
 
   return (
     <>
-      <label className="tools-label">Text, logs, config or code</label>
+      <label className="tools-label">{t("Text, logs, config or code")}</label>
       <textarea
         className="tools-textarea tools-textarea-tall"
         value={text}
         onChange={(e) => setText(e.target.value)}
-        placeholder={"Paste a .env, a log, a config file or a diff to look for leaked keys and tokens."}
+        placeholder={t("Paste a .env, a log, a config file or a diff to look for leaked keys and tokens.")}
         spellCheck={false}
       />
       <div className="tools-output-header">
         <span>
-          Generic detection threshold: {minEntropy.toFixed(1)} bits/char
+          {t("Generic detection threshold: {value} bits/char", { value: minEntropy.toFixed(1) })}
         </span>
         <input
           type="range"
@@ -30,15 +31,15 @@ export function SecretScanTool() {
           step={0.1}
           value={minEntropy}
           onChange={(e) => setMinEntropy(Number(e.target.value))}
-          aria-label="Entropy threshold"
+          aria-label={t("Entropy threshold")}
         />
       </div>
-      {text && findings.length === 0 && <div className="sec-ok">✓ No secrets found.</div>}
+      {text && findings.length === 0 && <div className="sec-ok">✓ {t("No secrets found.")}</div>}
       {findings.length > 0 && (
         <>
           <div className="tools-output-header">
             <span>
-              {findings.length} possible secret{findings.length === 1 ? "" : "s"}
+              {tn(findings.length, "{count} possible secret", "{count} possible secrets")}
             </span>
           </div>
           <ul className="sec-findings">
@@ -48,18 +49,18 @@ export function SecretScanTool() {
                   <SeverityChip severity={f.severity} />
                   <span className="sec-finding-title">{f.name}</span>
                   <span className="sec-finding-loc">
-                    line {f.line}:{f.column}
+                    {t("line {line}:{column}", { line: f.line, column: f.column })}
                   </span>
                 </div>
                 <div className="sec-finding-detail">
                   <code>{f.redacted}</code>
-                  <span className="sec-finding-loc"> · entropy {f.entropy}</span>
+                  <span className="sec-finding-loc"> · {t("entropy {entropy}", { entropy: f.entropy })}</span>
                 </div>
               </li>
             ))}
           </ul>
           <div className="tools-warning">
-            Treat anything found here as compromised if it was ever committed or shared: rotate it, then remove it.
+            {t("Treat anything found here as compromised if it was ever committed or shared: rotate it, then remove it.")}
           </div>
         </>
       )}

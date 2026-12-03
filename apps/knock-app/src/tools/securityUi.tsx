@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import type { Finding, Severity } from "../security/jwt";
 
 const SEVERITY_LABEL: Record<Severity, string> = {
@@ -8,7 +9,7 @@ const SEVERITY_LABEL: Record<Severity, string> = {
 };
 
 export function SeverityChip({ severity }: { severity: Severity }) {
-  return <span className={`sec-chip sec-${severity}`}>{SEVERITY_LABEL[severity]}</span>;
+  return <span className={`sec-chip sec-${severity}`}>{t(SEVERITY_LABEL[severity])}</span>;
 }
 
 export function FindingsList({
@@ -19,7 +20,7 @@ export function FindingsList({
   empty?: string;
 }) {
   if (findings.length === 0) {
-    return <div className="sec-ok">✓ {empty}</div>;
+    return <div className="sec-ok">✓ {t(empty)}</div>;
   }
   return (
     <ul className="sec-findings">
@@ -27,9 +28,9 @@ export function FindingsList({
         <li key={`${f.code}-${i}`} className={`sec-finding sec-border-${f.severity}`}>
           <div className="sec-finding-head">
             <SeverityChip severity={f.severity} />
-            <span className="sec-finding-title">{f.title}</span>
+            <span className="sec-finding-title">{t(f.title)}</span>
           </div>
-          {f.detail && <div className="sec-finding-detail">{f.detail}</div>}
+          {f.detail && <div className="sec-finding-detail">{t(f.detail)}</div>}
         </li>
       ))}
     </ul>
@@ -45,7 +46,7 @@ export function SeveritySummary({ findings }: { findings: Finding[] }) {
         .filter((s) => counts[s] > 0)
         .map((s) => (
           <span key={s} className={`sec-count sec-${s}`}>
-            {counts[s]} {s}
+            {counts[s]} {t(s)}
           </span>
         ))}
     </span>
@@ -56,7 +57,7 @@ export function SeveritySummary({ findings }: { findings: Finding[] }) {
 export function LocalOnlyNote({ children }: { children?: React.ReactNode }) {
   return (
     <div className="tools-hint sec-local">
-      🔒 {children ?? "Runs locally. Nothing you paste here is saved or sent anywhere."}
+      🔒 {children ?? t("Runs locally. Nothing you paste here is saved or sent anywhere.")}
     </div>
   );
 }

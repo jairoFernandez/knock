@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { generateKeyPair, KEY_PAIR_KINDS, type GeneratedKeyPair, type KeyPairKind } from "../security/keys";
+import { t } from "../i18n";
 import { CopyButton, usePersistedField } from "./shared";
 import { LocalOnlyNote } from "./securityUi";
 
@@ -18,7 +19,7 @@ export function KeyPairTool() {
     } catch (e) {
       setError(
         kind === "Ed25519"
-          ? `${(e as Error).message} — this webview may not support Ed25519 yet.`
+          ? t("{message} — this webview may not support Ed25519 yet.", { message: (e as Error).message })
           : (e as Error).message,
       );
     } finally {
@@ -37,7 +38,7 @@ export function KeyPairTool() {
 
   return (
     <>
-      <label className="tools-label">Key type</label>
+      <label className="tools-label">{t("Key type")}</label>
       <div className="tools-tabs tools-tabs-wrap">
         {KEY_PAIR_KINDS.map((k) => (
           <button key={k.kind} className={kind === k.kind ? "active" : ""} onClick={() => setKind(k.kind)}>
@@ -46,20 +47,20 @@ export function KeyPairTool() {
         ))}
       </div>
       <button className="tools-generate" onClick={generate} disabled={busy}>
-        {busy ? "Generating…" : "Generate key pair"}
+        {busy ? t("Generating…") : t("Generate key pair")}
       </button>
       {error && <div className="tools-error">{error}</div>}
       {pair && (
         <>
           <div className="tools-hint">
-            JWT alg <code>{pair.alg}</code> · kid (RFC 7638 thumbprint) <code>{pair.kid}</code>
+            {t("JWT alg")} <code>{pair.alg}</code> · {t("kid (RFC 7638 thumbprint)")} <code>{pair.kid}</code>
           </div>
           {blocks.map((b) => (
             <div key={b.label}>
               <div className="tools-output-header">
                 <span>
-                  {b.label}
-                  {b.secret && <span className="sec-chip sec-high sec-inline">secret</span>}
+                  {t(b.label)}
+                  {b.secret && <span className="sec-chip sec-high sec-inline">{t("secret")}</span>}
                 </span>
                 <CopyButton text={b.text} />
               </div>
@@ -68,7 +69,7 @@ export function KeyPairTool() {
           ))}
         </>
       )}
-      <LocalOnlyNote>Keys are generated with WebCrypto on this device and are not saved.</LocalOnlyNote>
+      <LocalOnlyNote>{t("Keys are generated with WebCrypto on this device and are not saved.")}</LocalOnlyNote>
     </>
   );
 }

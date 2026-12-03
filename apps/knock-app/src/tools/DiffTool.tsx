@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { t } from "../i18n";
 import { escapeHtml, usePersistedField } from "./shared";
 
 export function DiffTool() {
@@ -26,10 +27,10 @@ export function DiffTool() {
   return (
     <>
       <div className="tools-output-header">
-        <span>Compare</span>
+        <span>{t("Compare")}</span>
         <label className="tools-checkbox">
           <input type="checkbox" checked={tryJson} onChange={(e) => setTryJson(e.target.checked)} />
-          format JSON
+          {t("format JSON")}
         </label>
       </div>
       <div className="tools-diff-inputs">
@@ -37,19 +38,19 @@ export function DiffTool() {
           className="tools-textarea"
           value={left}
           onChange={(e) => setLeft(e.target.value)}
-          placeholder="Left"
+          placeholder={t("Left")}
           spellCheck={false}
         />
         <textarea
           className="tools-textarea"
           value={right}
           onChange={(e) => setRight(e.target.value)}
-          placeholder="Right"
+          placeholder={t("Right")}
           spellCheck={false}
         />
       </div>
       <div className="tools-output-header">
-        <span>Diff</span>
+        <span>{t("Diff")}</span>
       </div>
       <div className="tools-diff-view">
         {lines.map((l, i) => (

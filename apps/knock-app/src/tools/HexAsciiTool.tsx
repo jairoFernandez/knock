@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { t } from "../i18n";
 import { CopyButton, HistoryList, bytesToHex, useHistory, usePersistedField } from "./shared";
 
 type Mode = "text-to-hex" | "hex-to-text" | "text-to-bytes";
@@ -16,7 +17,7 @@ export function HexAsciiTool() {
       }
       if (mode === "hex-to-text") {
         const cleaned = input.replace(/[\s,0x]/g, "");
-        if (cleaned.length % 2 !== 0) throw new Error("Hex length must be even");
+        if (cleaned.length % 2 !== 0) throw new Error(t("Hex length must be even"));
         const bytes = new Uint8Array(cleaned.length / 2);
         for (let i = 0; i < bytes.length; i++) {
           bytes[i] = parseInt(cleaned.slice(i * 2, i * 2 + 2), 16);
@@ -27,7 +28,7 @@ export function HexAsciiTool() {
       const bytes = new TextEncoder().encode(input);
       return Array.from(bytes).join(", ");
     } catch (e) {
-      return `Error: ${String(e)}`;
+      return t("Error: {error}", { error: String(e) });
     }
   }, [input, mode]);
 
@@ -40,7 +41,7 @@ export function HexAsciiTool() {
           </button>
         ))}
       </div>
-      <label className="tools-label">Input</label>
+      <label className="tools-label">{t("Input")}</label>
       <textarea
         className="tools-textarea"
         value={input}
@@ -49,7 +50,7 @@ export function HexAsciiTool() {
         spellCheck={false}
       />
       <div className="tools-output-header">
-        <span>Output</span>
+        <span>{t("Output")}</span>
         <CopyButton text={output} />
       </div>
       <textarea className="tools-textarea tools-output" value={output} readOnly spellCheck={false} />

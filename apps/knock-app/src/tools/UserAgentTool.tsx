@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { t } from "../i18n";
 import { CopyInline, HistoryList, useHistory, usePersistedField } from "./shared";
 
 export function UserAgentTool() {
@@ -18,21 +19,21 @@ export function UserAgentTool() {
       />
       {ua && (
         <div className="tools-date-grid">
-          <span>Browser</span>
+          <span>{t("Browser")}</span>
           <span className="tools-mono">
-            {parsed.browser}
+            {t(parsed.browser)}
             <CopyInline text={parsed.browser} />
           </span>
-          <span>Engine</span>
-          <span className="tools-mono">{parsed.engine}</span>
+          <span>{t("Engine")}</span>
+          <span className="tools-mono">{t(parsed.engine)}</span>
           <span>OS</span>
-          <span className="tools-mono">{parsed.os}</span>
-          <span>Device</span>
-          <span className="tools-mono">{parsed.device}</span>
-          <span>Mobile</span>
-          <span className="tools-mono">{parsed.mobile ? "yes" : "no"}</span>
-          <span>Bot</span>
-          <span className="tools-mono">{parsed.bot ? "yes" : "no"}</span>
+          <span className="tools-mono">{t(parsed.os)}</span>
+          <span>{t("Device")}</span>
+          <span className="tools-mono">{t(parsed.device)}</span>
+          <span>{t("Mobile")}</span>
+          <span className="tools-mono">{parsed.mobile ? t("yes") : t("no")}</span>
+          <span>{t("Bot")}</span>
+          <span className="tools-mono">{parsed.bot ? t("yes") : t("no")}</span>
         </div>
       )}
       <HistoryList history={history} onPick={setUa} />

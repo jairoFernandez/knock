@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { tn } from "./i18n";
 
 interface Props {
   value: unknown;
@@ -102,7 +103,7 @@ function formatKey(k: string | number): string {
 
 function summary(entries: [string | number, unknown][], isArr: boolean): string {
   const n = entries.length;
-  if (isArr) return `${n} item${n === 1 ? "" : "s"}`;
+  if (isArr) return tn(n, "{count} item", "{count} items");
   const keys = entries.slice(0, 3).map(([k]) => k).join(", ");
   return n > 3 ? `${keys}, +${n - 3}` : keys;
 }

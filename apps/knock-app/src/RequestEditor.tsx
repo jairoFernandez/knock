@@ -6,6 +6,7 @@ import { HEADER_HINTS } from "./headerHints";
 import { BodyTab } from "./BodyTab";
 import { hasUnresolvedVars, interpolate } from "./interpolate";
 import type { KV, OpenApiParamSpec, RequestForm } from "./types";
+import { t } from "./i18n";
 
 interface Props {
   form: RequestForm;
@@ -94,19 +95,19 @@ export function RequestEditor({ form, vars, running, onChange, onSend }: Props) 
             value={form.url}
             onChange={(url) => onChange({ ...form, url })}
             vars={vars}
-            placeholder="https://api.example.com/users  (or {{base_url}}/users)"
+            placeholder={t("https://api.example.com/users  (or {{base_url}}/users)")}
             monospace
             autoFocus={form.url === ""}
           />
         </div>
         <button className="send" disabled={running} onClick={onSend}>
-          {running ? "Sending…" : "Send"}
+          {running ? t("Sending…") : t("Send")}
         </button>
       </div>
 
-      <div className={`url-resolved ${urlUnresolved ? "unresolved" : ""}`} title="URL that will be hit">
+      <div className={`url-resolved ${urlUnresolved ? "unresolved" : ""}`} title={t("URL that will be hit")}>
         <span className="url-resolved-arrow">→</span>
-        <span className="url-resolved-value">{fullUrl || <em>(empty)</em>}</span>
+        <span className="url-resolved-value">{fullUrl || <em>({t("empty")})</em>}</span>
       </div>
 
       <div className="tab-strip">
@@ -114,47 +115,47 @@ export function RequestEditor({ form, vars, running, onChange, onSend }: Props) 
           className={tab === "params" ? "tab active" : "tab"}
           onClick={() => setTab("params")}
         >
-          Params {form.query.length > 0 && <span className="badge">{form.query.length}</span>}
+          {t("Params")} {form.query.length > 0 && <span className="badge">{form.query.length}</span>}
         </button>
         {pathParams.length > 0 && (
           <button
             className={tab === "path" ? "tab active" : "tab"}
             onClick={() => setTab("path")}
           >
-            Path <span className="badge">{pathParams.length}</span>
+            {t("Path")} <span className="badge">{pathParams.length}</span>
           </button>
         )}
         <button
           className={tab === "body" ? "tab active" : "tab"}
           onClick={() => setTab("body")}
         >
-          Body {form.body.kind !== "none" && <span className="dot" />}
+          {t("Body")} {form.body.kind !== "none" && <span className="dot" />}
         </button>
         <button
           className={tab === "headers" ? "tab active" : "tab"}
           onClick={() => setTab("headers")}
         >
-          Headers {form.headers.length > 0 && <span className="badge">{form.headers.length}</span>}
+          {t("Headers")} {form.headers.length > 0 && <span className="badge">{form.headers.length}</span>}
         </button>
         <button
           className={tab === "use" ? "tab active" : "tab"}
           onClick={() => setTab("use")}
         >
-          Use {form.uses.length > 0 && <span className="badge">{form.uses.length}</span>}
+          {t("Use")} {form.uses.length > 0 && <span className="badge">{form.uses.length}</span>}
         </button>
         {responseEntries.length > 0 && (
           <button
             className={tab === "responses" ? "tab active" : "tab"}
             onClick={() => setTab("responses")}
           >
-            Responses <span className="badge">{responseEntries.length}</span>
+            {t("Responses")} <span className="badge">{responseEntries.length}</span>
           </button>
         )}
         <button
           className={tab === "curl" ? "tab active" : "tab"}
           onClick={() => setTab("curl")}
         >
-          cURL
+          {t("cURL")}
         </button>
       </div>
 
@@ -183,14 +184,14 @@ export function RequestEditor({ form, vars, running, onChange, onSend }: Props) 
               rows={pathParams}
               specs={pathSpecs}
               vars={effectiveVars}
-              keyPlaceholder="path variable"
+              keyPlaceholder={t("path variable")}
               onChange={(next) => onChange({ ...form, path: next })}
             />
           ) : (
             <KVTable
               rows={pathParams}
               vars={effectiveVars}
-              keyPlaceholder="path variable"
+              keyPlaceholder={t("path variable")}
               onChange={(next) => onChange({ ...form, path: next })}
             />
           )
@@ -355,7 +356,7 @@ function CurlTab({
               cursor: "pointer",
             }}
           >
-            Interpolated
+            {t("Interpolated")}
           </button>
           <button
             onClick={() => setInterpolated(false)}
@@ -369,16 +370,16 @@ function CurlTab({
               cursor: "pointer",
             }}
           >
-            Templated
+            {t("Templated")}
           </button>
         </div>
         {unresolved && (
           <span style={{ color: "#eab308", fontSize: 11 }}>
-            ⚠ contains unresolved {`{{vars}}`}
+            {t("⚠ contains unresolved")} {`{{vars}}`}
           </span>
         )}
         <button onClick={copy} style={{ marginLeft: "auto" }}>
-          {copied ? "Copied!" : "Copy"}
+          {copied ? t("Copied!") : t("Copy")}
         </button>
       </div>
       <pre
@@ -479,14 +480,14 @@ interface UseListProps {
 function UseList({ uses, onChange }: UseListProps) {
   return (
     <div className="use-list">
-      <div className="kv-header"><div>Fragment path</div><div></div></div>
-      {uses.length === 0 && <div className="kv-empty">No fragments referenced.</div>}
+      <div className="kv-header"><div>{t("Fragment path")}</div><div></div></div>
+      {uses.length === 0 && <div className="kv-empty">{t("No fragments referenced.")}</div>}
       {uses.map((u, i) => (
         <div className="kv-row" key={i}>
           <input
             className="kv-key full"
             value={u}
-            placeholder="auth/bearer"
+            placeholder={t("auth/bearer")}
             onChange={(e) => onChange(uses.map((x, j) => (j === i ? e.target.value : x)))}
             spellCheck={false}
           />
@@ -496,7 +497,7 @@ function UseList({ uses, onChange }: UseListProps) {
         </div>
       ))}
       <button className="kv-add" onClick={() => onChange([...uses, ""])}>
-        + Add fragment
+        {t("+ Add fragment")}
       </button>
     </div>
   );
@@ -564,11 +565,11 @@ function OpInfoBlock({ mark }: { mark: NonNullable<RequestForm["openapi"]> }) {
               fontWeight: 600,
             }}
           >
-            DEPRECATED
+            {t("DEPRECATED")}
           </span>
         )}
         {mark.security && mark.security.length > 0 && (
-          <span style={{ opacity: 0.7 }} title="Security schemes">
+          <span style={{ opacity: 0.7 }} title={t("Security schemes")}>
             🔒 {mark.security.join(", ")}
           </span>
         )}
@@ -584,7 +585,7 @@ function OpInfoBlock({ mark }: { mark: NonNullable<RequestForm["openapi"]> }) {
               fontSize: 11,
             }}
           >
-            {open ? "▾ Hide details" : "▸ Show details"}
+            {open ? t("▾ Hide details") : t("▸ Show details")}
           </button>
         )}
       </div>
@@ -604,7 +605,7 @@ function OpInfoBlock({ mark }: { mark: NonNullable<RequestForm["openapi"]> }) {
             <span style={{ opacity: 0.6 }}>body:</span>{" "}
             <code>{mark.bodyContentType}</code>
             {mark.bodyRequired && (
-              <span style={{ color: "#ef4444", marginLeft: 2 }} title="required">
+              <span style={{ color: "#ef4444", marginLeft: 2 }} title={t("required")}>
                 *
               </span>
             )}
@@ -770,7 +771,7 @@ function ParamList({ rows, specs, vars, keyPlaceholder, onChange }: ParamListPro
               >
                 {spec.name}
                 {spec.required && (
-                  <span style={{ color: "#ef4444", marginLeft: 2 }} title="required">
+                  <span style={{ color: "#ef4444", marginLeft: 2 }} title={t("required")}>
                     *
                   </span>
                 )}
@@ -806,7 +807,7 @@ function ParamList({ rows, specs, vars, keyPlaceholder, onChange }: ParamListPro
                   value={value}
                   onChange={(e) => setValue(name, e.target.value)}
                 >
-                  <option value="">(unset)</option>
+                  <option value="">({t("unset")})</option>
                   {spec.enumValues!.map((v) => (
                     <option key={v} value={v}>
                       {v}
@@ -840,7 +841,7 @@ function ParamList({ rows, specs, vars, keyPlaceholder, onChange }: ParamListPro
               )}
               {unresolved && (
                 <div style={{ fontSize: 10, color: "#eab308" }}>
-                  ⚠ unresolved {`{{var}}`}
+                  {t("⚠ unresolved")} {`{{var}}`}
                 </div>
               )}
             </div>
@@ -850,7 +851,7 @@ function ParamList({ rows, specs, vars, keyPlaceholder, onChange }: ParamListPro
 
       {extras.length > 0 && (
         <div className="param-extra-title">
-          Extra (not in spec)
+          {t("Extra (not in spec)")}
         </div>
       )}
       {extras.map((kv, i) => (
@@ -872,14 +873,14 @@ function ParamList({ rows, specs, vars, keyPlaceholder, onChange }: ParamListPro
             spellCheck={false}
             style={{ fontFamily: "var(--mono)", fontSize: 12 }}
           />
-          <button className="param-remove" onClick={() => removeExtra(kv)} title="Remove">
+          <button className="param-remove" onClick={() => removeExtra(kv)} title={t("Remove")}>
             ×
           </button>
         </div>
       ))}
       <div className="param-actions">
         <button className="param-add" onClick={addExtra}>
-          + Add custom
+          {t("+ Add custom")}
         </button>
       </div>
     </div>

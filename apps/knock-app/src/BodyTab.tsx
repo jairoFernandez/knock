@@ -3,6 +3,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import type { BodyForm, KV, MultipartField } from "./types";
 import { highlightJson } from "./jsonHighlight";
 import { KVTable } from "./KVTable";
+import { t } from "./i18n";
 
 interface Props {
   body: BodyForm;
@@ -62,13 +63,13 @@ export function BodyTab({ body, vars, onChange }: Props) {
               checked={body.kind === k.value}
               onChange={() => setKind(k.value)}
             />
-            <span>{k.label}</span>
+            <span>{t(k.label)}</span>
           </label>
         ))}
       </div>
 
       {body.kind === "none" && (
-        <div className="empty">This request has no body.</div>
+        <div className="empty">{t("This request has no body.")}</div>
       )}
 
       {body.kind === "text" && (
@@ -76,7 +77,7 @@ export function BodyTab({ body, vars, onChange }: Props) {
           className="body-textarea"
           value={body.text}
           onChange={(e) => onChange({ kind: "text", text: e.target.value })}
-          placeholder="Raw body text…"
+          placeholder={t("Raw body text…")}
           spellCheck={false}
         />
       )}
@@ -136,7 +137,7 @@ function MultipartBodyEditor({
   return (
     <div className="body-form-wrap">
       <div className="body-form-hint">
-        Sent as <code>multipart/form-data</code>. File fields upload the picked file.
+        {t("Sent as")} <code>multipart/form-data</code>. {t("File fields upload the picked file.")}
       </div>
       <div style={{ display: "flex", flexDirection: "column" }}>
         {fields.map((f, i) => (
@@ -158,13 +159,13 @@ function MultipartBodyEditor({
               }
               style={{ fontSize: 11 }}
             >
-              <option value="text">text</option>
-              <option value="file">file</option>
+              <option value="text">{t("text")}</option>
+              <option value="file">{t("file")}</option>
             </select>
             <input
               type="text"
               value={f.name}
-              placeholder="field name"
+              placeholder={t("field name")}
               onChange={(e) => set(i, { ...f, name: e.target.value })}
               spellCheck={false}
               style={{ fontFamily: "var(--mono)", fontSize: 12 }}
@@ -179,7 +180,7 @@ function MultipartBodyEditor({
             />
             {f.kind === "file" ? (
               <button type="button" onClick={() => pick(i)}>
-                Browse…
+                {t("Browse…")}
               </button>
             ) : (
               <span />
@@ -192,10 +193,10 @@ function MultipartBodyEditor({
       </div>
       <div style={{ padding: 6, display: "flex", gap: 6 }}>
         <button type="button" onClick={() => add("text")}>
-          + Text field
+          {t("+ Text field")}
         </button>
         <button type="button" onClick={() => add("file")}>
-          + File field
+          {t("+ File field")}
         </button>
       </div>
     </div>
@@ -252,14 +253,14 @@ function JsonBodyEditor({
     <div className="body-json-wrap">
       <div className="body-json-toolbar">
         <span className={`body-json-status ${parseError ? "err" : "ok"}`}>
-          {parseError ? "✗ invalid" : value.trim() ? "✓ valid" : "empty"}
+          {parseError ? t("✗ invalid") : value.trim() ? t("✓ valid") : t("empty")}
         </span>
         <div className="body-json-actions">
           <button type="button" onClick={format} disabled={!!parseError || !value.trim()}>
-            Format
+            {t("Format")}
           </button>
           <button type="button" onClick={minify} disabled={!!parseError || !value.trim()}>
-            Minify
+            {t("Minify")}
           </button>
         </div>
       </div>
@@ -283,7 +284,7 @@ function JsonBodyEditor({
           spellCheck={false}
           autoCorrect="off"
           autoCapitalize="off"
-          placeholder='{"key": "value"}'
+          placeholder={t("{\"key\": \"value\"}")}
         />
       </div>
       {parseError && <div className="body-json-err">{parseError}</div>}
@@ -303,7 +304,7 @@ function FormBodyEditor({
   return (
     <div className="body-form-wrap">
       <div className="body-form-hint">
-        Sent as <code>application/x-www-form-urlencoded</code>. Add a Content-Type header to override.
+        {t("Sent as")} <code>application/x-www-form-urlencoded</code>. {t("Add a Content-Type header to override.")}
       </div>
       <KVTable rows={rows} vars={vars} keyPlaceholder="field" onChange={onChange} />
     </div>
@@ -330,12 +331,12 @@ function FileBodyEditor({
           type="text"
           value={path}
           onChange={(e) => onChange(e.target.value)}
-          placeholder="./relative/path/to/body.json"
+          placeholder={t("./relative/path/to/body.json")}
         />
-        <button type="button" onClick={pickFile}>Browse…</button>
+        <button type="button" onClick={pickFile}>{t("Browse…")}</button>
       </div>
       <div className="body-file-hint">
-        Path is resolved relative to the request file. Absolute paths also work.
+        {t("Path is resolved relative to the request file. Absolute paths also work.")}
       </div>
     </div>
   );

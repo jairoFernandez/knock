@@ -1,3 +1,5 @@
+import { t } from "./i18n";
+
 interface Props {
   current: string | undefined;
   onPick: (color: string | null) => void;
@@ -37,7 +39,7 @@ export function ColorPicker({ current, onPick, onClose }: Props) {
             onPick(null);
             onClose();
           }}
-          title="Clear color"
+          title={t("Clear color")}
         >
           ✕
         </button>

@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { t } from "../i18n";
 import { CopyButton, HistoryList, useHistory, usePersistedField } from "./shared";
 
 type Mode = "format" | "minify";
@@ -13,7 +14,7 @@ export function GraphqlTool() {
     try {
       return mode === "format" ? formatGql(input) : minifyGql(input);
     } catch (e) {
-      return `Error: ${String(e)}`;
+      return t("Error: {error}", { error: String(e) });
     }
   }, [input, mode]);
 
@@ -22,11 +23,11 @@ export function GraphqlTool() {
       <div className="tools-tabs">
         {(["format", "minify"] as Mode[]).map((m) => (
           <button key={m} className={mode === m ? "active" : ""} onClick={() => setMode(m)}>
-            {m}
+            {t(m)}
           </button>
         ))}
       </div>
-      <label className="tools-label">Input</label>
+      <label className="tools-label">{t("Input")}</label>
       <textarea
         className="tools-textarea tools-textarea-tall"
         value={input}
@@ -36,7 +37,7 @@ export function GraphqlTool() {
         spellCheck={false}
       />
       <div className="tools-output-header">
-        <span>Output</span>
+        <span>{t("Output")}</span>
         <CopyButton text={output} />
       </div>
       <textarea

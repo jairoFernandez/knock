@@ -7,6 +7,7 @@ import type {
   TreeEntry,
   WorkspaceInfo,
 } from "./types";
+import { t, tn } from "./i18n";
 
 interface Props {
   onCreated: (info: WorkspaceInfo) => void;
@@ -88,7 +89,7 @@ export function NewWorkspaceModal({ onCreated, onCancel }: Props) {
 
   async function create() {
     setError(null);
-    if (!name.trim()) return setError("Enter a workspace name.");
+    if (!name.trim()) return setError(t("Enter a workspace name."));
     const source: OpenApiSource | null =
       openapiTab === "url" && openapiUrl.trim()
         ? { kind: "url", value: openapiUrl.trim() }
@@ -98,7 +99,7 @@ export function NewWorkspaceModal({ onCreated, onCancel }: Props) {
 
     setBusy(true);
     try {
-      setProgress("Creating workspace…");
+      setProgress(t("Creating workspace…"));
       let info = await invoke<WorkspaceInfo>("init_workspace", {
         parent: parent.trim(),
         name: name.trim(),
@@ -114,7 +115,7 @@ export function NewWorkspaceModal({ onCreated, onCancel }: Props) {
       const finalIcon = icon.trim() || null;
       if (finalColor || finalIcon) {
         try {
-          setProgress("Applying appearance…");
+          setProgress(t("Applying appearance…"));
           await invoke("set_workspace_appearance", {
             root: info.root,
             color: finalColor,
@@ -128,9 +129,9 @@ export function NewWorkspaceModal({ onCreated, onCancel }: Props) {
 
       if (source) {
         try {
-          setProgress("Fetching OpenAPI spec…");
+          setProgress(t("Fetching OpenAPI spec…"));
           const bytes = await invoke<number[]>("openapi_fetch", { source });
-          setProgress("Parsing operations…");
+          setProgress(t("Parsing operations…"));
           const preview = await invoke<OpenApiPreview>(
             "openapi_preview_import",
             {
@@ -143,7 +144,7 @@ export function NewWorkspaceModal({ onCreated, onCancel }: Props) {
             operationId: op.operationId,
             action: "create",
           }));
-          setProgress(`Importing ${selections.length} operations…`);
+          setProgress(tn(selections.length, "Importing {count} operation…", "Importing {count} operations…"));
           await invoke<TreeEntry[]>("openapi_apply_import", {
             root: info.root,
             bytes,
@@ -151,7 +152,7 @@ export function NewWorkspaceModal({ onCreated, onCancel }: Props) {
             selections,
           });
         } catch (e) {
-          setError(`Workspace created but OpenAPI import failed: ${e}`);
+          setError(t("Workspace created but OpenAPI import failed: {error}", { error: String(e) }));
           onCreated(info);
           return;
         }
@@ -169,9 +170,9 @@ export function NewWorkspaceModal({ onCreated, onCancel }: Props) {
   return (
     <div className="modal-backdrop" onClick={onCancel}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
-        <h2>New workspace</h2>
+        <h2>{t("New workspace")}</h2>
         <label>
-          Workspace name
+          {t("Workspace name")}
           <input
             type="text"
             value={name}
@@ -185,18 +186,18 @@ export function NewWorkspaceModal({ onCreated, onCancel }: Props) {
         </label>
         {editingParent ? (
           <label>
-            Parent directory
+            {t("Parent directory")}
             <div className="row">
               <input
                 type="text"
                 value={parent}
                 onChange={(e) => setParent(e.target.value)}
-                placeholder={defaultParent || "/path/to/parent"}
+                placeholder={defaultParent || t("/path/to/parent")}
               />
-              <button onClick={pickParent}>Browse…</button>
+              <button onClick={pickParent}>{t("Browse…")}</button>
               {parent && (
-                <button onClick={() => setParent("")} title="Use the default folder">
-                  Default
+                <button onClick={() => setParent("")} title={t("Use the default folder")}>
+                  {t("Default")}
                 </button>
               )}
             </div>
@@ -204,9 +205,9 @@ export function NewWorkspaceModal({ onCreated, onCancel }: Props) {
         ) : (
           <div className="modal-location">
             <span>
-              Location: <code>{location}</code>
+              {t("Location:")} <code>{location}</code>
             </span>
-            <button onClick={() => setEditingParent(true)}>Change…</button>
+            <button onClick={() => setEditingParent(true)}>{t("Change…")}</button>
           </div>
         )}
         <label className="checkbox">
@@ -215,21 +216,21 @@ export function NewWorkspaceModal({ onCreated, onCancel }: Props) {
             checked={git}
             onChange={(e) => setGit(e.target.checked)}
           />
-          Initialize a git repo
+          {t("Initialize a git repo")}
         </label>
 
         <div style={{ marginTop: 8, borderTop: "1px solid #2a2a2a", paddingTop: 8 }}>
           <div style={{ fontSize: 12, color: "var(--text-dim)", marginBottom: 6 }}>
-            Appearance (optional)
+            {t("Appearance (optional)")}
           </div>
           <label>
-            Color
+            {t("Color")}
             <div className="ws-palette">
               <button
                 type="button"
                 className={`ws-color-chip none ${color === "" ? "active" : ""}`}
                 onClick={() => setColor("")}
-                title="No color"
+                title={t("No color")}
               >
                 ×
               </button>
@@ -253,13 +254,13 @@ export function NewWorkspaceModal({ onCreated, onCancel }: Props) {
             </div>
           </label>
           <label>
-            Icon
+            {t("Icon")}
             <div className="ws-icon-grid">
               <button
                 type="button"
                 className={`ws-icon-chip none ${icon === "" ? "active" : ""}`}
                 onClick={() => setIcon("")}
-                title="No icon"
+                title={t("No icon")}
               >
                 ×
               </button>
@@ -278,13 +279,13 @@ export function NewWorkspaceModal({ onCreated, onCancel }: Props) {
               type="text"
               value={icon}
               onChange={(e) => setIcon(e.target.value.slice(0, 4))}
-              placeholder="emoji or char"
+              placeholder={t("emoji or char")}
               maxLength={4}
             />
           </label>
           {(color || icon) && (
             <div className="ws-preview">
-              <span className="ws-preview-label">Preview</span>
+              <span className="ws-preview-label">{t("Preview")}</span>
               <span
                 className="ws-preview-badge"
                 style={
@@ -294,7 +295,7 @@ export function NewWorkspaceModal({ onCreated, onCancel }: Props) {
                 }
               >
                 {icon && <span className="ws-preview-icon">{icon}</span>}
-                <span>{name.trim() || "workspace"}</span>
+                <span>{name.trim() || t("workspace")}</span>
               </span>
             </div>
           )}
@@ -302,7 +303,7 @@ export function NewWorkspaceModal({ onCreated, onCancel }: Props) {
 
         <div style={{ marginTop: 8, borderTop: "1px solid #2a2a2a", paddingTop: 8 }}>
           <div style={{ fontSize: 12, color: "var(--text-dim)", marginBottom: 6 }}>
-            Bootstrap from OpenAPI (optional)
+            {t("Bootstrap from OpenAPI (optional)")}
           </div>
           <div className="row" style={{ gap: 4, marginBottom: 6 }}>
             <button
@@ -310,21 +311,21 @@ export function NewWorkspaceModal({ onCreated, onCancel }: Props) {
               onClick={() => setOpenapiTab("none")}
               type="button"
             >
-              None
+              {t("None")}
             </button>
             <button
               className={openapiTab === "url" ? "primary" : ""}
               onClick={() => setOpenapiTab("url")}
               type="button"
             >
-              From URL
+              {t("From URL")}
             </button>
             <button
               className={openapiTab === "file" ? "primary" : ""}
               onClick={() => setOpenapiTab("file")}
               type="button"
             >
-              From file
+              {t("From file")}
             </button>
           </div>
           {openapiTab === "url" && (
@@ -341,10 +342,10 @@ export function NewWorkspaceModal({ onCreated, onCancel }: Props) {
                 type="text"
                 value={openapiFile}
                 onChange={(e) => setOpenapiFile(e.target.value)}
-                placeholder="/path/to/openapi.json"
+                placeholder={t("/path/to/openapi.json")}
               />
               <button onClick={pickFile} type="button">
-                Browse…
+                {t("Browse…")}
               </button>
             </div>
           )}
@@ -356,10 +357,10 @@ export function NewWorkspaceModal({ onCreated, onCancel }: Props) {
         {error && <div className="error">{error}</div>}
         <div className="row right">
           <button onClick={onCancel} disabled={busy}>
-            Cancel
+            {t("Cancel")}
           </button>
           <button className="primary" onClick={create} disabled={busy}>
-            {busy ? "Creating…" : "Create"}
+            {busy ? t("Creating…") : t("Create")}
           </button>
         </div>
       </div>

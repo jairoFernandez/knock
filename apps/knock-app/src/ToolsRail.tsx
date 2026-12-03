@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { TOOL_MAP, type ToolKey } from "./tools/registry";
 import { useFavorites } from "./tools/ToolsDashboard";
 
@@ -13,7 +14,7 @@ export function ToolsRail({ active, onToggle }: Props) {
       <button
         className={`rail-btn tools-rail-btn tools-rail-dash ${active === "dashboard" ? "active" : ""}`}
         onClick={() => onToggle("dashboard")}
-        title="Tools dashboard"
+        title={t("Tools dashboard")}
       >
         <span className="tools-rail-text">≡</span>
       </button>
@@ -26,7 +27,7 @@ export function ToolsRail({ active, onToggle }: Props) {
             key={key}
             className={`rail-btn tools-rail-btn ${active === key ? "active" : ""}`}
             onClick={() => onToggle(key)}
-            title={`${def.title} — ${def.description}`}
+            title={`${t(def.title)} — ${t(def.description)}`}
           >
             <span className="tools-rail-text">{def.short}</span>
           </button>

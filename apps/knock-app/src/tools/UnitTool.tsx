@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { t } from "../i18n";
 import { CopyInline, useHistory, usePersistedField, HistoryList } from "./shared";
 
 type Category = "bytes" | "time";
@@ -59,7 +60,7 @@ export function UnitTool() {
               setUnit(c === "bytes" ? "MB" : "s");
             }}
           >
-            {c}
+            {t(c)}
           </button>
         ))}
       </div>

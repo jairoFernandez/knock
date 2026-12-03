@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { t } from "./i18n";
 
 type Kind = "request" | "fragment" | "flow" | "environment" | "folder";
 
@@ -121,7 +122,7 @@ export function NewEntryModal({
   async function create() {
     setError(null);
     const finalPath = isRequest ? requestPath : path.trim();
-    if (!finalPath) return setError("Enter a path.");
+    if (!finalPath) return setError(t("Enter a path."));
     setBusy(true);
     try {
       if (isFolder) {
@@ -156,7 +157,7 @@ export function NewEntryModal({
   return (
     <div className="modal-backdrop" onClick={onCancel}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
-        <h2>New entry</h2>
+        <h2>{t("New entry")}</h2>
 
         <div className="kind-row">
           {KINDS.map((k) => (
@@ -168,7 +169,7 @@ export function NewEntryModal({
                 setError(null);
               }}
             >
-              {k.label}
+              {t(k.label)}
             </button>
           ))}
         </div>
@@ -176,7 +177,7 @@ export function NewEntryModal({
         {isRequest ? (
           <>
             <label>
-              URL <span className="modal-label-faint">(optional — you can fill it in the editor)</span>
+              {t("URL")} <span className="modal-label-faint">({t("optional — you can fill it in the editor")})</span>
               <div className="modal-url-row">
                 <select
                   className="modal-method-select"
@@ -198,7 +199,7 @@ export function NewEntryModal({
               </div>
             </label>
             <label>
-              Name
+              {t("Name")}
               <input
                 type="text"
                 value={name}
@@ -206,12 +207,12 @@ export function NewEntryModal({
                   setName(e.target.value);
                   setNameEdited(true);
                 }}
-                placeholder="List users"
+                placeholder={t("List users")}
                 onKeyDown={onEnter}
               />
             </label>
             <label>
-              Folder <span className="modal-label-faint">(like a Postman collection — empty for top level)</span>
+              {t("Folder")} <span className="modal-label-faint">({t("like a Postman collection — empty for top level")})</span>
               <input
                 type="text"
                 value={folder}
@@ -228,12 +229,12 @@ export function NewEntryModal({
                   <option key={f} value={f} />
                 ))}
               </datalist>
-              <span className="modal-hint">saved as requests/{requestPath}.toml</span>
+              <span className="modal-hint">{t("saved as requests")}/{requestPath}.toml</span>
             </label>
           </>
         ) : (
           <label>
-            Path
+            {t("Path")}
             <input
               type="text"
               value={path}
@@ -242,16 +243,16 @@ export function NewEntryModal({
               autoFocus
               onKeyDown={onEnter}
             />
-            <span className="modal-hint">{config.hint}</span>
+            <span className="modal-hint">{t(config.hint)}</span>
           </label>
         )}
 
         {error && <div className="error">{error}</div>}
 
         <div className="row right">
-          <button onClick={onCancel} disabled={busy}>Cancel</button>
+          <button onClick={onCancel} disabled={busy}>{t("Cancel")}</button>
           <button className="primary" onClick={create} disabled={busy}>
-            {busy ? "Creating…" : "Create"}
+            {busy ? t("Creating…") : t("Create")}
           </button>
         </div>
       </div>

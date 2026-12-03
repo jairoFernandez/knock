@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { DEFAULT_FAVORITES, GROUPS, TOOLS, type ToolKey } from "./registry";
 import { usePersistedField } from "./shared";
+import { t } from "../i18n";
 
 interface Props {
   onOpen: (key: ToolKey) => void;
@@ -33,11 +34,11 @@ export function ToolsDashboard({ onOpen }: Props) {
   const grouped = GROUPS.map((g) => ({
     ...g,
     tools: TOOLS.filter(
-      (t) =>
-        t.group === g.key &&
+      (tool) =>
+        tool.group === g.key &&
         (search === "" ||
-          t.title.toLowerCase().includes(search.toLowerCase()) ||
-          t.description.toLowerCase().includes(search.toLowerCase())),
+          t(tool.title).toLowerCase().includes(search.toLowerCase()) ||
+          t(tool.description).toLowerCase().includes(search.toLowerCase())),
     ),
   })).filter((g) => g.tools.length > 0);
 
@@ -79,27 +80,27 @@ export function ToolsDashboard({ onOpen }: Props) {
   return (
     <>
       <div className="tools-output-header">
-        <span>Tools dashboard</span>
+        <span>{t("Tools dashboard")}</span>
       </div>
       <input
         type="text"
         className="tools-input"
-        placeholder="Search tools…"
+        placeholder={t("Search tools…")}
         value={search}
         onChange={(e) => setSearch(e.target.value)}
         spellCheck={false}
       />
 
       <div className="tools-output-header">
-        <span>Favorites ({favorites.length})</span>
-        <span className="tools-hint">Shown in rail · drag tool to add</span>
+        <span>{t("Favorites ({count})", { count: favorites.length })}</span>
+        <span className="tools-hint">{t("Shown in rail · drag tool to add")}</span>
       </div>
       <div className="tools-dash-fav-zone" onDragOver={onDragOver} onDrop={onDropAdd}>
         {favorites.length === 0 && (
-          <div className="tools-dash-empty">No favorites yet. Drop a tool here or click ★.</div>
+          <div className="tools-dash-empty">{t("No favorites yet. Drop a tool here or click ★.")}</div>
         )}
         {favorites.map((key) => {
-          const tool = TOOLS.find((t) => t.key === key);
+          const tool = TOOLS.find((x) => x.key === key);
           if (!tool) return null;
           return (
             <div
@@ -114,10 +115,10 @@ export function ToolsDashboard({ onOpen }: Props) {
               <button
                 className="tools-dash-fav-btn"
                 onClick={() => onOpen(key)}
-                title={tool.description}
+                title={t(tool.description)}
               >
                 <span className="tools-dash-short">{tool.short}</span>
-                <span className="tools-dash-fav-title">{tool.title}</span>
+                <span className="tools-dash-fav-title">{t(tool.title)}</span>
               </button>
               <button
                 className="tools-dash-star active"
@@ -125,7 +126,7 @@ export function ToolsDashboard({ onOpen }: Props) {
                   e.stopPropagation();
                   toggle(key);
                 }}
-                title="Remove from favorites"
+                title={t("Remove from favorites")}
               >
                 ★
               </button>
@@ -136,31 +137,31 @@ export function ToolsDashboard({ onOpen }: Props) {
 
       {grouped.map((g) => (
         <details key={g.key} open className="tools-dash-group">
-          <summary>{g.label}</summary>
+          <summary>{t(g.label)}</summary>
           <div className="tools-dash-grid">
-            {g.tools.map((t) => {
-              const fav = favorites.includes(t.key);
+            {g.tools.map((tool) => {
+              const fav = favorites.includes(tool.key);
               return (
                 <div
-                  key={t.key}
-                  className={`tools-dash-card ${drag === t.key ? "dragging" : ""}`}
+                  key={tool.key}
+                  className={`tools-dash-card ${drag === tool.key ? "dragging" : ""}`}
                   draggable
-                  onDragStart={(e) => onDragStart(e, t.key)}
+                  onDragStart={(e) => onDragStart(e, tool.key)}
                   onDragEnd={() => setDrag(null)}
                 >
                   <button
                     className="tools-dash-card-open"
-                    onClick={() => onOpen(t.key)}
-                    title="Open"
+                    onClick={() => onOpen(tool.key)}
+                    title={t("Open")}
                   >
-                    <span className="tools-dash-short">{t.short}</span>
-                    <span className="tools-dash-card-title">{t.title}</span>
-                    <span className="tools-dash-card-desc">{t.description}</span>
+                    <span className="tools-dash-short">{tool.short}</span>
+                    <span className="tools-dash-card-title">{t(tool.title)}</span>
+                    <span className="tools-dash-card-desc">{t(tool.description)}</span>
                   </button>
                   <button
                     className={`tools-dash-star ${fav ? "active" : ""}`}
-                    onClick={() => toggle(t.key)}
-                    title={fav ? "Remove from favorites" : "Add to favorites"}
+                    onClick={() => toggle(tool.key)}
+                    title={fav ? t("Remove from favorites") : t("Add to favorites")}
                   >
                     {fav ? "★" : "☆"}
                   </button>

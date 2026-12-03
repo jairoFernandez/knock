@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { Splitter } from "./Splitter";
 import { usePersistedNumber } from "./hooks";
+import { t } from "./i18n";
 
 const clamp = (v: number, min: number, max: number) =>
   Math.max(min, Math.min(max, v));
@@ -219,7 +220,7 @@ export function MockView({ workspaceRoot, onTreeChanged }: Props) {
       try {
         await reloadIfRunning();
       } catch (e) {
-        setEditorError(`created, but reload failed: ${e}`);
+        setEditorError(t("created, but reload failed: {error}", { error: String(e) }));
       }
     } catch (e) {
       setNewError(String(e));
@@ -410,7 +411,7 @@ export function MockView({ workspaceRoot, onTreeChanged }: Props) {
       try {
         await reloadIfRunning();
       } catch (e) {
-        setEditorError(`saved, but reload failed: ${e}`);
+        setEditorError(t("saved, but reload failed: {error}", { error: String(e) }));
       }
     } catch (e) {
       setEditorError(String(e));
@@ -439,7 +440,7 @@ export function MockView({ workspaceRoot, onTreeChanged }: Props) {
       try {
         await reloadIfRunning();
       } catch (e) {
-        setEditorError(`cleared, but reload failed: ${e}`);
+        setEditorError(t("cleared, but reload failed: {error}", { error: String(e) }));
       }
     } catch (e) {
       setEditorError(String(e));
@@ -467,7 +468,7 @@ export function MockView({ workspaceRoot, onTreeChanged }: Props) {
   return (
     <div className="mock-view">
       <div className="panel-header mock-header">
-        <span>Mock server</span>
+        <span>{t("Mock server")}</span>
         <span className={`mock-dot ${status.running ? "on" : "off"}`} />
         {status.running && status.addr && (
           <a
@@ -483,7 +484,7 @@ export function MockView({ workspaceRoot, onTreeChanged }: Props) {
 
       <div className="mock-controls">
         <label>
-          Bind
+          {t("Bind")}
           <input
             type="text"
             value={bind}
@@ -493,7 +494,7 @@ export function MockView({ workspaceRoot, onTreeChanged }: Props) {
           />
         </label>
         <label>
-          Port
+          {t("Port")}
           <input
             type="text"
             value={port}
@@ -504,22 +505,21 @@ export function MockView({ workspaceRoot, onTreeChanged }: Props) {
         </label>
         {!status.running && (
           <button className="primary" onClick={start} disabled={busy}>
-            {busy ? "Starting…" : "Start"}
+            {busy ? t("Starting…") : t("Start")}
           </button>
         )}
         {sameWorkspace && (
           <button onClick={stop} disabled={busy}>
-            {busy ? "Stopping…" : "Stop"}
+            {busy ? t("Stopping…") : t("Stop")}
           </button>
         )}
         {runningElsewhere && (
           <span className="mock-warn">
-            Running for another workspace ({status.workspace_root}). Stop it
-            first.
+            {t("Running for another workspace")} ({status.workspace_root}). {t("Stop it first.")}
           </span>
         )}
-        <button onClick={refreshPreview} disabled={busy} title="Reload spec from disk">
-          Reload spec
+        <button onClick={refreshPreview} disabled={busy} title={t("Reload spec from disk")}>
+          {t("Reload spec")}
         </button>
       </div>
 
@@ -532,7 +532,7 @@ export function MockView({ workspaceRoot, onTreeChanged }: Props) {
           style={{ width: routesWidth, flex: "0 0 auto" }}
         >
           <div className="mock-section-header mock-routes-header">
-            <span>Routes {preview ? `(${preview.routes.length})` : ""}</span>
+            <span>{t("Routes")} {preview ? `(${preview.routes.length})` : ""}</span>
             {!creating && (
               <button
                 className="primary"
@@ -541,7 +541,7 @@ export function MockView({ workspaceRoot, onTreeChanged }: Props) {
                   setNewError(null);
                 }}
               >
-                + New endpoint
+                {t("+ New endpoint")}
               </button>
             )}
           </div>
@@ -574,31 +574,30 @@ export function MockView({ workspaceRoot, onTreeChanged }: Props) {
                 value={newStatus}
                 onChange={(e) => setNewStatus(e.target.value)}
                 className="mock-editor-status-input"
-                title="Status"
+                title={t("Status")}
               />
               <button
                 type="submit"
                 className="primary"
                 disabled={newSaving || !newPath.trim()}
               >
-                {newSaving ? "Creating…" : "Create"}
+                {newSaving ? t("Creating…") : t("Create")}
               </button>
               <button type="button" onClick={() => setCreating(false)}>
-                Cancel
+                {t("Cancel")}
               </button>
               {newError && <div className="mock-error full">{newError}</div>}
               <div className="mock-editor-hint full">
-                Creates <code>requests/mock/…</code> pointing at this server
-                plus its response in <code>mocks/</code>. Use{" "}
-                <code>{"{id}"}</code> for path params.
+                {t("Creates")} <code>requests/mock/…</code> {t("pointing at this server plus its response in")} <code>mocks/</code>. {t("Use")}{" "}
+                <code>{"{id}"}</code> {t("for path params.")}
               </div>
             </form>
           )}
-          {!preview && !previewError && <div className="empty">Loading…</div>}
+          {!preview && !previewError && <div className="empty">{t("Loading…")}</div>}
           {preview && preview.routes.length === 0 && (
             <div className="empty">
-              No routes detected. Add requests under <code>requests/</code> and{" "}
-              optional <code>[mock]</code> blocks or files under{" "}
+              {t("No routes detected. Add requests under")} <code>requests/</code> {t("and")}{" "}
+              {t("optional")} <code>[mock]</code> {t("blocks or files under")}{" "}
               <code>mocks/</code>.
             </div>
           )}
@@ -606,11 +605,11 @@ export function MockView({ workspaceRoot, onTreeChanged }: Props) {
             <table className="mock-route-table">
               <thead>
                 <tr>
-                  <th>Method</th>
-                  <th>Path</th>
-                  <th>Status</th>
-                  <th>Auth</th>
-                  <th>Source</th>
+                  <th>{t("Method")}</th>
+                  <th>{t("Path")}</th>
+                  <th>{t("Status")}</th>
+                  <th>{t("Auth")}</th>
+                  <th>{t("Source")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -639,7 +638,7 @@ export function MockView({ workspaceRoot, onTreeChanged }: Props) {
           )}
           {preview && preview.auth_schemes.length > 0 && (
             <div className="mock-auth-list">
-              Auth schemes: {preview.auth_schemes.join(", ")}
+              {t("Auth schemes")}: {preview.auth_schemes.join(", ")}
             </div>
           )}
         </div>
@@ -654,21 +653,21 @@ export function MockView({ workspaceRoot, onTreeChanged }: Props) {
             style={{ width: editorWidth, flex: "0 0 auto" }}
           >
             <div className="mock-section-header mock-editor-header">
-              <span>Response · {selectedRel}</span>
+              <span>{t("Response")} · {selectedRel}</span>
               <span className={`mock-editor-origin origin-${editorOrigin}`}>
                 {editorOrigin === "inline"
-                  ? "from request file"
+                  ? t("from request file")
                   : editorOrigin === "sibling"
                     ? `mocks/${selectedRel}`
-                    : "not defined"}
+                    : t("not defined")}
               </span>
-              <button onClick={closeEditor} title="Close">
+              <button onClick={closeEditor} title={t("Close")}>
                 ×
               </button>
             </div>
             <div className="mock-editor-body">
               <label>
-                Status
+                {t("Status")}
                 <input
                   type="text"
                   value={editorStatus}
@@ -677,28 +676,28 @@ export function MockView({ workspaceRoot, onTreeChanged }: Props) {
                 />
               </label>
               <label>
-                Delay (ms)
+                {t("Delay (ms)")}
                 <input
                   type="text"
                   inputMode="numeric"
                   value={editorDelay}
                   onChange={(e) => setEditorDelay(e.target.value.replace(/\D/g, ""))}
-                  placeholder={preview?.default_delay_ms ? `${preview.default_delay_ms} (default)` : "0"}
+                  placeholder={preview?.default_delay_ms ? t("{ms} (default)", { ms: preview.default_delay_ms }) : "0"}
                   className="mock-editor-status-input"
                 />
               </label>
               <label>
-                Auth scheme
+                {t("Auth scheme")}
                 {preview && preview.auth_schemes.length > 0 ? (
                   <select value={editorAuth} onChange={(e) => setEditorAuth(e.target.value)}>
-                    <option value="">(none)</option>
+                    <option value="">({t("none")})</option>
                     {preview.auth_schemes.map((a) => (
                       <option key={a} value={a}>
                         {a}
                       </option>
                     ))}
                     {editorAuth && !preview.auth_schemes.includes(editorAuth) && (
-                      <option value={editorAuth}>{editorAuth} (undefined)</option>
+                      <option value={editorAuth}>{editorAuth} ({t("undefined")})</option>
                     )}
                   </select>
                 ) : (
@@ -706,12 +705,12 @@ export function MockView({ workspaceRoot, onTreeChanged }: Props) {
                     type="text"
                     value={editorAuth}
                     onChange={(e) => setEditorAuth(e.target.value)}
-                    placeholder="(none — define schemes in knock.toml)"
+                    placeholder={t("(none — define schemes in knock.toml)")}
                   />
                 )}
               </label>
               <label className="full">
-                Headers (one per line: <code>Name: value</code>)
+                {t("Headers, one per line:")} <code>Name: value</code>
                 <textarea
                   value={editorHeaders}
                   onChange={(e) => setEditorHeaders(e.target.value)}
@@ -723,13 +722,13 @@ export function MockView({ workspaceRoot, onTreeChanged }: Props) {
                   className={editorBodyKind === "json" ? "active" : ""}
                   onClick={() => setEditorBodyKind("json")}
                 >
-                  JSON
+                  {t("JSON")}
                 </button>
                 <button
                   className={editorBodyKind === "text" ? "active" : ""}
                   onClick={() => setEditorBodyKind("text")}
                 >
-                  Text
+                  {t("Text")}
                 </button>
                 <select
                   className="mock-token-select"
@@ -738,9 +737,9 @@ export function MockView({ workspaceRoot, onTreeChanged }: Props) {
                     const t = tokens.find((x) => x.token === e.target.value);
                     if (t) insertToken(t);
                   }}
-                  title="Insert a token at the cursor"
+                  title={t("Insert a token at the cursor")}
                 >
-                  <option value="">Insert token…</option>
+                  <option value="">{t("Insert token…")}</option>
                   {groupTokens(tokens).map(([group, items]) => (
                     <optgroup key={group} label={group}>
                       {items.map((t) => (
@@ -751,8 +750,8 @@ export function MockView({ workspaceRoot, onTreeChanged }: Props) {
                     </optgroup>
                   ))}
                 </select>
-                <button onClick={renderPreview} title="Render tokens as the server would">
-                  Preview
+                <button onClick={renderPreview} title={t("Render tokens as the server would")}>
+                  {t("Preview")}
                 </button>
               </div>
               <textarea
@@ -763,7 +762,7 @@ export function MockView({ workspaceRoot, onTreeChanged }: Props) {
                 placeholder={
                   editorBodyKind === "json"
                     ? '{\n  "id": 1,\n  "name": "Ada"\n}'
-                    : "raw text body"
+                    : t("raw text body")
                 }
                 className="mock-editor-body-input"
                 spellCheck={false}
@@ -772,8 +771,7 @@ export function MockView({ workspaceRoot, onTreeChanged }: Props) {
                 <div className="mock-editor-preview">
                   <div className="mock-editor-preview-header">
                     <span>
-                      Preview — new values on every request; request tokens
-                      (params, query…) fill in on real calls
+                      {t("Preview — new values on every request; request tokens (params, query…) fill in on real calls")}
                     </span>
                     <button onClick={renderPreview}>↻</button>
                     <button onClick={() => setEditorPreview(null)}>×</button>
@@ -788,21 +786,21 @@ export function MockView({ workspaceRoot, onTreeChanged }: Props) {
                   onClick={saveEditor}
                   disabled={editorSaving}
                 >
-                  {editorSaving ? "Saving…" : "Save"}
+                  {editorSaving ? t("Saving…") : t("Save")}
                 </button>
                 {editorOrigin !== "none" && (
                   <button onClick={clearEditor} disabled={editorSaving}>
-                    {editorOrigin === "inline" ? "Remove [mock] block" : "Delete mocks file"}
+                    {editorOrigin === "inline" ? t("Remove [mock] block") : t("Delete mocks file")}
                   </button>
                 )}
                 <span className="mock-editor-hint">
-                  Saves to{" "}
+                  {t("Saves to")}{" "}
                   <code>
                     {editorOrigin === "inline"
                       ? `requests/${selectedRel} [mock]`
                       : `mocks/${selectedRel}`}
                   </code>
-                  . Server auto-reloads if running.
+                  . {t("Server auto-reloads if running.")}
                 </span>
               </div>
             </div>
@@ -819,10 +817,10 @@ export function MockView({ workspaceRoot, onTreeChanged }: Props) {
 
         <div className="mock-logs-pane" style={{ flex: "1 1 auto", minWidth: 0 }}>
           <div className="mock-section-header mock-logs-header">
-            <span>Live requests ({filteredLogs.length})</span>
+            <span>{t("Live requests")} ({filteredLogs.length})</span>
             <input
               type="text"
-              placeholder="filter"
+              placeholder={t("filter")}
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
               className="mock-filter"
@@ -830,20 +828,20 @@ export function MockView({ workspaceRoot, onTreeChanged }: Props) {
             <button
               onClick={() => setPaused((p) => !p)}
               className={paused ? "primary" : ""}
-              title={paused ? "Resume" : "Pause"}
+              title={paused ? t("Resume") : t("Pause")}
             >
-              {paused ? "Resume" : "Pause"}
+              {paused ? t("Resume") : t("Pause")}
             </button>
-            <button onClick={() => setLogs([])} title="Clear">
-              Clear
+            <button onClick={() => setLogs([])} title={t("Clear")}>
+              {t("Clear")}
             </button>
           </div>
           <div className="mock-logs" ref={logsRef} onScroll={onScroll}>
             {filteredLogs.length === 0 ? (
               <div className="empty">
                 {status.running
-                  ? "Waiting for requests…"
-                  : "Start the server to capture requests."}
+                  ? t("Waiting for requests…")
+                  : t("Start the server to capture requests.")}
               </div>
             ) : (
               filteredLogs.map((l, i) => {
@@ -897,13 +895,13 @@ function LogDetail({ entry }: { entry: LogEntry }) {
     <div className="mock-log-detail">
       <div className="mock-log-detail-cols">
         <section>
-          <h4>Request headers</h4>
+          <h4>{t("Request headers")}</h4>
           {renderHeaders(entry.req_headers)}
           {entry.req_body != null && (
             <>
               <h4>
-                Request body
-                {entry.req_body_truncated ? " (truncated)" : ""}
+                {t("Request body")}
+                {entry.req_body_truncated ? ` (${t("truncated")})` : ""}
               </h4>
               <pre className="mock-log-body">
                 {formatBody(entry.req_body, reqCt)}
@@ -912,13 +910,13 @@ function LogDetail({ entry }: { entry: LogEntry }) {
           )}
         </section>
         <section>
-          <h4>Response headers</h4>
+          <h4>{t("Response headers")}</h4>
           {renderHeaders(entry.resp_headers)}
           {entry.resp_body != null && (
             <>
               <h4>
-                Response body
-                {entry.resp_body_truncated ? " (truncated)" : ""}
+                {t("Response body")}
+                {entry.resp_body_truncated ? ` (${t("truncated")})` : ""}
               </h4>
               <pre className="mock-log-body">
                 {formatBody(entry.resp_body, respCt)}
@@ -933,7 +931,7 @@ function LogDetail({ entry }: { entry: LogEntry }) {
 
 function renderHeaders(h?: Record<string, string>) {
   const entries = Object.entries(h ?? {});
-  if (entries.length === 0) return <div className="mock-log-empty">(none)</div>;
+  if (entries.length === 0) return <div className="mock-log-empty">({t("none")})</div>;
   return (
     <table className="mock-log-headers">
       <tbody>

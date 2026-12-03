@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { t } from "../i18n";
 import { CopyInline, HistoryList, useHistory, usePersistedField } from "./shared";
 
 export function ColorTool() {
@@ -9,7 +10,7 @@ export function ColorTool() {
 
   return (
     <>
-      <label className="tools-label">Color (hex, rgb, hsl)</label>
+      <label className="tools-label">{t("Color (hex, rgb, hsl)")}</label>
       <div className="tools-row">
         <input
           type="text"
@@ -17,7 +18,7 @@ export function ColorTool() {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onBlur={() => history.push("color", input)}
-          placeholder="#3366ff or rgb(51, 102, 255)"
+          placeholder={t("#3366ff or rgb(51, 102, 255)")}
           spellCheck={false}
           style={{ flex: 1 }}
         />
@@ -28,7 +29,7 @@ export function ColorTool() {
           className="tools-color-picker"
         />
       </div>
-      {input && !parsed && <div className="tools-error">Could not parse color</div>}
+      {input && !parsed && <div className="tools-error">{t("Could not parse color")}</div>}
       {parsed && (
         <>
           <div
@@ -41,7 +42,7 @@ export function ColorTool() {
               {rgbToHex(parsed.r, parsed.g, parsed.b)}
               <CopyInline text={rgbToHex(parsed.r, parsed.g, parsed.b)} />
             </span>
-            <span>Hex+alpha</span>
+            <span>{t("Hex+alpha")}</span>
             <span className="tools-mono">
               {rgbToHex(parsed.r, parsed.g, parsed.b) +
                 Math.round(parsed.a * 255)

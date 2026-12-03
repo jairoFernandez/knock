@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isCacheUsable, stargazerNotice } from "./stargazers";
 import { KnockLogo } from "./KnockLogo";
+import { t } from "./i18n";
 
 interface Props {
   repo: string;
@@ -57,15 +58,25 @@ function saveCache(repo: string, users: Stargazer[]): void {
   }
 }
 
+function noticeText(notice: string, listed: number, total: number | null, stale: boolean): string {
+  const count = total !== null
+    ? t("Showing {listed} of {total}", { listed, total })
+    : t("Showing {listed}", { listed });
+  if (!notice) return notice;
+  return stale
+    ? t("{count} from a saved copy — GitHub now requires sign-in to list stargazers.", { count })
+    : `${count}.`;
+}
+
 function describeGitHubError(resp: Response): string {
   if (resp.status === 401) {
-    return "GitHub requires sign-in to list stargazers";
+    return t("GitHub requires sign-in to list stargazers");
   }
   const remaining = resp.headers.get("x-ratelimit-remaining");
   if (resp.status === 429 || (resp.status === 403 && remaining === "0")) {
     const reset = Number(resp.headers.get("x-ratelimit-reset"));
-    const when = reset > 0 ? `; resets at ${new Date(reset * 1000).toLocaleTimeString()}` : "";
-    return `GitHub ${resp.status}: anonymous API rate limit reached (60 requests/hour per IP)${when}`;
+    const when = reset > 0 ? t("; resets at {time}", { time: new Date(reset * 1000).toLocaleTimeString() }) : "";
+    return t("GitHub {status}: anonymous API rate limit reached (60 requests/hour per IP){when}", { status: resp.status, when });
   }
   return `GitHub ${resp.status}${resp.statusText ? ` ${resp.statusText}` : ""}`;
 }
@@ -158,12 +169,12 @@ export function AboutModal({ repo, stars, version, releaseUrl, onClose }: Props)
             <div>
               <h2>Knock</h2>
               <div className="about-sub">
-                HTTP client + workspace toolkit
+                {t("HTTP client + workspace toolkit")}
                 {version && <> · <span className="about-ver">{version}</span></>}
               </div>
             </div>
           </div>
-          <button className="about-close" onClick={onClose} aria-label="Close">×</button>
+          <button className="about-close" onClick={onClose} aria-label={t("Close")}>×</button>
         </div>
 
         <div className="about-tabs">
@@ -171,13 +182,13 @@ export function AboutModal({ repo, stars, version, releaseUrl, onClose }: Props)
             className={`about-tab${tab === "about" ? " active" : ""}`}
             onClick={() => setTab("about")}
           >
-            What is this?
+            {t("What is this?")}
           </button>
           <button
             className={`about-tab${tab === "stargazers" ? " active" : ""}`}
             onClick={() => setTab("stargazers")}
           >
-            Stargazers{stars !== null ? ` (${stars})` : ""}
+            {t("Stargazers")}{stars !== null ? ` (${stars})` : ""}
           </button>
         </div>
 
@@ -185,46 +196,44 @@ export function AboutModal({ repo, stars, version, releaseUrl, onClose }: Props)
           {tab === "about" ? (
             <div className="about-content">
               <p>
-                <b>Knock</b> is a git-native HTTP client. Requests live as TOML files
-                inside a workspace you check into your repo — review them in PRs,
-                share them with your team, and diff them like any other source.
+                <b>Knock</b>{t(" is a git-native HTTP client. Requests live as TOML files inside a workspace you check into your repo — review them in PRs, share them with your team, and diff them like any other source.")}
               </p>
               <ul>
-                <li><b>Modular requests</b> — TOML files, fragments, reusable headers.</li>
-                <li><b>Environments</b> — local/dev/prod with overrides + variables.</li>
-                <li><b>Flows</b> — chained requests with assertions, run as one.</li>
-                <li><b>OpenAPI import</b> — scaffold requests from a spec.</li>
-                <li><b>Kubeconfigs vault</b> — encrypted at rest, decrypted on demand.</li>
-                <li><b>CLI + desktop app</b> — same workspace format, run anywhere.</li>
+                <li><b>{t("Modular requests")}</b>{t(" — TOML files, fragments, reusable headers.")}</li>
+                <li><b>{t("Environments")}</b>{t(" — local/dev/prod with overrides + variables.")}</li>
+                <li><b>{t("Flows")}</b>{t(" — chained requests with assertions, run as one.")}</li>
+                <li><b>{t("OpenAPI import")}</b>{t(" — scaffold requests from a spec.")}</li>
+                <li><b>{t("Kubeconfigs vault")}</b>{t(" — encrypted at rest, decrypted on demand.")}</li>
+                <li><b>{t("CLI + desktop app")}</b>{t(" — same workspace format, run anywhere.")}</li>
               </ul>
               <p className="about-cta">
                 <button className="link" onClick={() => openUrl(`https://github.com/${repo}`)}>
-                  ★ Star on GitHub
+                  {t("★ Star on GitHub")}
                 </button>
                 {releaseUrl && (
                   <button className="link" onClick={() => openUrl(releaseUrl)}>
-                    Release notes
+                    {t("Release notes")}
                   </button>
                 )}
                 <button
                   className="link"
                   onClick={() => openUrl(`https://github.com/${repo}#readme`)}
                 >
-                  Read the docs
+                  {t("Read the docs")}
                 </button>
               </p>
             </div>
           ) : (
             <div className="stargazers-pane">
-              {loading && <div className="dim">Loading stargazers…</div>}
+              {loading && <div className="dim">{t("Loading stargazers…")}</div>}
               {error && (
                 <div className="dim">
-                  Could not load stargazers ({error}).{" "}
+                  {t("Could not load stargazers ({error}).", { error })}{" "}
                   <button
                     className="link"
                     onClick={() => openUrl(`https://github.com/${repo}/stargazers`)}
                   >
-                    See them on GitHub
+                    {t("See them on GitHub")}
                   </button>
                 </div>
               )}
@@ -237,18 +246,18 @@ export function AboutModal({ repo, stars, version, releaseUrl, onClose }: Props)
                   });
                   return notice ? (
                     <div className="dim">
-                      {notice}{" "}
+                      {noticeText(notice, users.length, stars, stale)}{" "}
                       <button
                         className="link"
                         onClick={() => openUrl(`https://github.com/${repo}/stargazers`)}
                       >
-                        See all on GitHub
+                        {t("See all on GitHub")}
                       </button>
                     </div>
                   ) : null;
                 })()}
               {users && users.length === 0 && !loading && (
-                <div className="dim">No stargazers yet — be the first ★</div>
+                <div className="dim">{t("No stargazers yet — be the first ★")}</div>
               )}
               {users && users.length > 0 && (
                 <div className="stargazers-grid">

@@ -7,6 +7,7 @@ import type {
   OpenApiPreview,
   TreeEntry,
 } from "./types";
+import { t } from "./i18n";
 
 interface Props {
   root: string;
@@ -200,15 +201,15 @@ export function OpenApiView({
       <div style={{ padding: 12, borderBottom: "1px solid var(--border)" }}>
         <div className="row" style={{ justifyContent: "space-between", alignItems: "baseline" }}>
           <div>
-            <strong style={{ fontSize: 16 }}>OpenAPI Spec</strong>
+            <strong style={{ fontSize: 16 }}>{t("OpenAPI Spec")}</strong>
             {meta && (
               <span style={{ marginLeft: 8, opacity: 0.7, fontSize: 12 }}>
                 {meta.specFormat ?? "?"} · v{meta.specVersion ?? "?"} ·{" "}
-                {meta.operationCount} operations
+                {meta.operationCount} {t("operations")}
               </span>
             )}
           </div>
-          <button onClick={onReimport}>Re-import…</button>
+          <button onClick={onReimport}>{t("Re-import…")}</button>
         </div>
         {meta?.sourceUrl && (
           <div style={{ opacity: 0.6, fontSize: 12, marginTop: 4 }}>
@@ -217,7 +218,7 @@ export function OpenApiView({
         )}
         {meta?.lastImportedAt && (
           <div style={{ opacity: 0.6, fontSize: 12 }}>
-            Last imported: {new Date(meta.lastImportedAt).toLocaleString()}
+            {t("Last imported")}: {new Date(meta.lastImportedAt).toLocaleString()}
           </div>
         )}
       </div>
@@ -227,13 +228,13 @@ export function OpenApiView({
           className={tab === "overview" ? "tab active" : "tab"}
           onClick={() => setTab("overview")}
         >
-          Overview
+          {t("Overview")}
         </button>
         <button
           className={tab === "source" ? "tab active" : "tab"}
           onClick={() => setTab("source")}
         >
-          Source {dirty && <span className="dirty-mark"> •</span>}
+          {t("Source")} {dirty && <span className="dirty-mark"> •</span>}
         </button>
       </div>
 
@@ -243,13 +244,13 @@ export function OpenApiView({
         <div style={{ flex: 1, minHeight: 0, overflow: "auto", padding: 12 }}>
           <input
             type="text"
-            placeholder="Filter operations…"
+            placeholder={t("Filter operations…")}
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
             style={{ width: "100%", marginBottom: 12 }}
           />
           {groups.length === 0 && (
-            <div className="empty">No operations to show.</div>
+            <div className="empty">{t("No operations to show.")}</div>
           )}
           {groups.map(([tagName, rows]) => {
             const open = !collapsed[tagName];
@@ -285,7 +286,7 @@ export function OpenApiView({
                           key={o.operationId + o.path + o.method}
                           onClick={() => exists && onSelectRequest(o.targetRel)}
                           disabled={!exists}
-                          title={exists ? o.targetRel : "not imported"}
+                          title={exists ? o.targetRel : t("not imported")}
                           style={{
                             display: "grid",
                             gridTemplateColumns: "64px 1fr",
@@ -349,7 +350,7 @@ export function OpenApiView({
           {history.length > 0 && (
             <div style={{ marginTop: 24 }}>
               <div style={{ fontWeight: 600, marginBottom: 4, fontSize: 12, color: "var(--text-dim)" }}>
-                Import history
+                {t("Import history")}
               </div>
               {history.map((h) => (
                 <div key={h.rel} style={{ fontSize: 12, opacity: 0.7 }}>
@@ -365,20 +366,20 @@ export function OpenApiView({
         <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", overflow: "hidden" }}>
           <div style={{ padding: 8, display: "flex", gap: 8, alignItems: "center" }}>
             <button onClick={validateAndPreview} disabled={busy || !dirty}>
-              Validate changes
+              {t("Validate changes")}
             </button>
             {preview && (
               <button className="primary" onClick={applyPreview} disabled={busy}>
-                Apply changes
+                {t("Apply changes")}
               </button>
             )}
             {dirty && (
-              <span style={{ opacity: 0.7, fontSize: 12 }}>unsaved edits</span>
+              <span style={{ opacity: 0.7, fontSize: 12 }}>{t("unsaved edits")}</span>
             )}
             {preview && (
               <span style={{ opacity: 0.7, fontSize: 12 }}>
                 {preview.operations.filter((o) => o.status !== "unchanged").length}{" "}
-                pending changes
+                {t("pending changes")}
               </span>
             )}
           </div>

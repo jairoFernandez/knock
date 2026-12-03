@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { writeClipboard } from "../clipboard";
 import { highlightJson } from "../jsonHighlight";
+import { t } from "../i18n";
 
 const MAX_HISTORY = 20;
 
@@ -83,16 +84,16 @@ export function HistoryList({
   return (
     <details className="tools-history">
       <summary>
-        <span>History ({history.entries.length})</span>
+        <span>{t("History ({count})", { count: history.entries.length })}</span>
         <button
           className="tools-copy"
           onClick={(e) => {
             e.preventDefault();
             history.clear();
           }}
-          title="Clear history"
+          title={t("Clear history")}
         >
-          Clear
+          {t("Clear")}
         </button>
       </summary>
       <ul className="tools-history-list">
@@ -110,7 +111,7 @@ export function HistoryList({
             <button
               className="tools-history-remove"
               onClick={() => history.remove(e.at)}
-              title="Remove"
+              title={t("Remove")}
             >
               ×
             </button>
@@ -136,9 +137,9 @@ export function CopyButton({ text }: { text: string }) {
           /* ignore */
         }
       }}
-      title="Copy to clipboard"
+      title={t("Copy to clipboard")}
     >
-      {copied ? "Copied" : "Copy"}
+      {copied ? t("Copied") : t("Copy")}
     </button>
   );
 }
@@ -154,7 +155,7 @@ export function CopyInline({ text }: { text: string }) {
           /* ignore */
         }
       }}
-      title="Copy"
+      title={t("Copy")}
     >
       ⧉
     </button>
@@ -176,10 +177,10 @@ export function relTime(ms: number): string {
   for (const [size, label] of units) {
     if (abs >= size) {
       const n = Math.floor(abs / size);
-      return past ? `${n}${label} ago` : `in ${n}${label}`;
+      return past ? t("{n}{unit} ago", { n, unit: label }) : t("in {n}{unit}", { n, unit: label });
     }
   }
-  return "just now";
+  return t("just now");
 }
 
 export function padBase64(s: string): string {

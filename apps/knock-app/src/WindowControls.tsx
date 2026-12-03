@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { t } from "./i18n";
 
 export function detectIsMac(): boolean {
   if (typeof navigator === "undefined") return false;
@@ -19,17 +20,17 @@ export function WindowControls() {
   const win = getCurrentWindow();
   return (
     <div className="win-controls">
-      <button className="win-btn" onClick={() => win.minimize()} title="Minimize">
+      <button className="win-btn" onClick={() => win.minimize()} title={t("Minimize")}>
         <svg width="10" height="10" viewBox="0 0 10 10">
           <rect y="4.5" width="10" height="1" fill="currentColor" />
         </svg>
       </button>
-      <button className="win-btn" onClick={() => win.toggleMaximize()} title="Maximize">
+      <button className="win-btn" onClick={() => win.toggleMaximize()} title={t("Maximize")}>
         <svg width="10" height="10" viewBox="0 0 10 10">
           <rect x="0.5" y="0.5" width="9" height="9" fill="none" stroke="currentColor" />
         </svg>
       </button>
-      <button className="win-btn close" onClick={() => win.close()} title="Close">
+      <button className="win-btn close" onClick={() => win.close()} title={t("Close")}>
         <svg width="10" height="10" viewBox="0 0 10 10">
           <path d="M1,1 L9,9 M9,1 L1,9" stroke="currentColor" strokeWidth="1.2" />
         </svg>

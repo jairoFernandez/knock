@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { t } from "../i18n";
 import {
   CopyButton,
   HistoryList,
@@ -61,7 +62,7 @@ export function HmacTool() {
         } else out = b64UrlEncodeBytes(bytes);
         if (active) setResult(out);
       } catch (e) {
-        if (active) setResult(`Error: ${String(e)}`);
+        if (active) setResult(t("Error: {error}", { error: String(e) }));
       }
     })();
     return () => {
@@ -78,17 +79,17 @@ export function HmacTool() {
           </button>
         ))}
       </div>
-      <label className="tools-label">Message</label>
+      <label className="tools-label">{t("Message")}</label>
       <textarea
         className="tools-textarea"
         value={text}
         onChange={(e) => setText(e.target.value)}
         onBlur={() => history.push("msg", text)}
         spellCheck={false}
-        placeholder="Payload to sign"
+        placeholder={t("Payload to sign")}
       />
       <div className="tools-output-header">
-        <span>Secret</span>
+        <span>{t("Secret")}</span>
         <label className="tools-checkbox">
           <input
             type="checkbox"
@@ -103,7 +104,7 @@ export function HmacTool() {
         className="tools-input"
         value={secret}
         onChange={(e) => setSecret(e.target.value)}
-        placeholder="HMAC secret"
+        placeholder={t("HMAC secret")}
         spellCheck={false}
       />
       <div className="tools-tabs">
@@ -114,7 +115,7 @@ export function HmacTool() {
         ))}
       </div>
       <div className="tools-output-header">
-        <span>Signature</span>
+        <span>{t("Signature")}</span>
         <CopyButton text={result} />
       </div>
       <pre className="tools-pre">{result}</pre>

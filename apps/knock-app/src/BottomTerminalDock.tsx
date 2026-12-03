@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useColumnDrag } from "./hooks";
 import { KubeTerminalsPane } from "./KubeTerminalsPane";
 import { TermIcon } from "./terminalIcons";
+import { t } from "./i18n";
 import {
   listShells,
   shortcutLabel,
@@ -119,7 +120,7 @@ export function BottomTerminalDock({
         <div
           className="bottom-terminal-resizer"
           onMouseDown={startResize}
-          title="Resize terminal"
+          title={t("Resize terminal")}
         />
       )}
       <KubeTerminalsPane
@@ -135,21 +136,23 @@ export function BottomTerminalDock({
                 className="bottom-terminal-new"
                 title={`${
                   spawnArgs
-                    ? `New terminal for ${spawnArgs.project}/${spawnArgs.name}`
-                    : "New plain shell"
+                    ? t("New terminal for {name}", {
+                        name: `${spawnArgs.project}/${spawnArgs.name}`,
+                      })
+                    : t("New plain shell")
                 } (${shortcutLabel("t", { shift: true })})`}
                 onClick={() => {
                   void openNewShell();
                 }}
               >
                 <TermIcon name="plus" size={13} />
-                <span>Shell</span>
+                <span>{t("Shell")}</span>
               </button>
               {pickable.length > 0 && (
                 <button
                   className="bottom-terminal-new-caret"
-                  title="Choose shell"
-                  aria-label="Choose shell"
+                  title={t("Choose shell")}
+                  aria-label={t("Choose shell")}
                   aria-haspopup="menu"
                   aria-expanded={menuOpen}
                   onClick={toggleMenu}
@@ -185,7 +188,7 @@ export function BottomTerminalDock({
                           {s.label}
                           {s.id === defaultShell && (
                             <span className="bottom-terminal-shell-default">
-                              default
+                              {t("default")}
                             </span>
                           )}
                         </button>
@@ -196,10 +199,10 @@ export function BottomTerminalDock({
                           className="bottom-terminal-shell-pin"
                           title={
                             s.id === defaultShell
-                              ? `${s.label} is the default shell`
-                              : `Make ${s.label} the default shell`
+                              ? t("{label} is the default shell", { label: s.label })
+                              : t("Make {label} the default shell", { label: s.label })
                           }
-                          aria-label={`Make ${s.label} the default shell`}
+                          aria-label={t("Make {label} the default shell", { label: s.label })}
                           aria-pressed={s.id === defaultShell}
                           disabled={s.id === defaultShell}
                           onClick={(e) => {
@@ -219,8 +222,8 @@ export function BottomTerminalDock({
               <>
                 <button
                   className="bottom-terminal-icon"
-                  title={`Split right (${shortcutLabel("d", { shift: true })})`}
-                  aria-label="Split right"
+                  title={`${t("Split right")} (${shortcutLabel("d", { shift: true })})`}
+                  aria-label={t("Split right")}
                   onClick={() => {
                     void terminalStore.splitActive("h");
                     onExpandedChange(true);
@@ -230,8 +233,8 @@ export function BottomTerminalDock({
                 </button>
                 <button
                   className="bottom-terminal-icon"
-                  title={`Split down (${shortcutLabel("e", { shift: true })})`}
-                  aria-label="Split down"
+                  title={`${t("Split down")} (${shortcutLabel("e", { shift: true })})`}
+                  aria-label={t("Split down")}
                   onClick={() => {
                     void terminalStore.splitActive("v");
                     onExpandedChange(true);
@@ -243,8 +246,8 @@ export function BottomTerminalDock({
             )}
             <button
               className="bottom-terminal-icon"
-              title={expanded ? "Collapse terminal" : "Open terminal"}
-              aria-label={expanded ? "Collapse terminal" : "Open terminal"}
+              title={expanded ? t("Collapse terminal") : t("Open terminal")}
+              aria-label={expanded ? t("Collapse terminal") : t("Open terminal")}
               onClick={() => {
                 // Collapsing leaves maximized mode too, so re-opening restores
                 // the normal height instead of jumping back to full screen.
@@ -256,8 +259,8 @@ export function BottomTerminalDock({
             </button>
             <button
               className="bottom-terminal-icon"
-              title={maximized ? "Restore terminal" : "Maximize terminal"}
-              aria-label={maximized ? "Restore terminal" : "Maximize terminal"}
+              title={maximized ? t("Restore terminal") : t("Maximize terminal")}
+              aria-label={maximized ? t("Restore terminal") : t("Maximize terminal")}
               onClick={() => {
                 onMaximizedChange(!maximized);
                 onExpandedChange(true);

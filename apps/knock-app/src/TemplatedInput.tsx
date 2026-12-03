@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { t } from "./i18n";
 
 interface Props {
   value: string;
@@ -96,7 +97,7 @@ export function TemplatedInput({
         onChange={(e) => onChange(e.target.value)}
         onFocus={() => setFocused(true)}
         onBlur={() => setTimeout(() => setFocused(false), 120)}
-        placeholder={placeholder}
+        placeholder={placeholder ? t(placeholder) : undefined}
         list={list}
         spellCheck={false}
         autoCorrect="off"
@@ -127,7 +128,7 @@ export function TemplatedInput({
               {v.value !== undefined ? (
                 <span className="tmpl-popover-value">{v.value}</span>
               ) : (
-                <span className="tmpl-popover-missing">not in env</span>
+                <span className="tmpl-popover-missing">{t("not in env")}</span>
               )}
             </div>
           ))}
