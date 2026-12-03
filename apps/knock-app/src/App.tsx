@@ -11,6 +11,8 @@ import { RequestEditor } from "./RequestEditor";
 import { Dashboard } from "./Dashboard";
 import {
   GlobalRail,
+  firstGlobalMode,
+  firstProjectMode,
   ProjectRail,
   type GlobalRailMode,
   type ProjectRailMode,
@@ -156,8 +158,14 @@ export function App() {
   const [showNew, setShowNew] = useState(false);
   const [showNewEntry, setShowNewEntry] = useState<false | "request" | "fragment" | "flow" | "environment" | "folder">(false);
   const [newEntryPath, setNewEntryPath] = useState<string>("");
-  const [globalMode, setGlobalMode] = useState<GlobalRailMode>("requests");
-  const [projectMode, setProjectMode] = useState<ProjectRailMode>("workspace");
+  const [globalMode, setGlobalMode] = useState<GlobalRailMode>(firstGlobalMode);
+  const [projectMode, setProjectMode] = useState<ProjectRailMode>(firstProjectMode);
+  // The workspace layout has no global rail: entering it from Notes or
+  // Kubeconfigs on the dashboard would leave nothing to show.
+  const hasWorkspace = workspace !== null;
+  useEffect(() => {
+    if (hasWorkspace) setGlobalMode("requests");
+  }, [hasWorkspace]);
   const isMacPlatform = useMemo(() => detectIsMac(), []);
   const [filesRefreshToken, setFilesRefreshToken] = useState(0);
   const [directories, setDirectories] = useState<string[]>([]);

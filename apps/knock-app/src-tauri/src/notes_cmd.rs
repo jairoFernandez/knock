@@ -1,4 +1,5 @@
 use knock_core::catalog;
+use knock_core::note_export;
 use knock_core::note_graph::{self, Graph, Link, Stores};
 use knock_core::note_history::{self, Pending};
 use knock_core::notes::{self, NoteMeta, Scope};
@@ -305,4 +306,103 @@ pub fn notes_agents_global_set(allowed: bool) -> Result<(), String> {
     let mut settings = notes::read_settings(&path);
     settings.agents_global = allowed;
     notes::write_settings(&path, &settings).map_err(|e| e.to_string())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NotesExport {
+    /// Folder created for the export; `None` when there was nothing to export.
+    pub dir: Option<String>,
+    #[serde(flatten)]
+    pub summary: note_export::ExportSummary,
+}
+
+/// Every note of `scopes` into a new folder `folder` inside `dest`: the folder
+/// gets a subfolder per store when both are exported.
+#[tauri::command]
+pub async fn notes_export(
+    root: Option<String>,
+    workspace_name: Option<String>,
+    dest: String,
+    folder: String,
+    scopes: Vec<String>,
+    include_secrets: bool,
+    include_encrypted: bool,
+) -> Result<NotesExport, String> {
+    let dest = PathBuf::from(dest);
+    if !dest.is_dir() {
+        return Err("destination is not a folder".into());
+    }
+    let mut stores = Vec::new();
+    for scope in &scopes {
+        let dir = store_dir(scope, root.as_deref())?;
+        let label = match scope.as_str() {
+            "global" => "Global".to_string(),
+            _ => note_export::folder_name(workspace_name.as_deref().unwrap_or("Workspace")),
+        };
+        stores.push((dir, label));
+    }
+    blocking(move || {
+        let base = note_export::unique_dir(&dest, &note_export::folder_name(&folder));
+        let opts = note_export::ExportOptions {
+            include_secrets,
+            include_encrypted,
+        };
+        let nested = stores.len() > 1;
+        let mut summary = note_export::ExportSummary::default();
+        for (dir, label) in &stores {
+            let target = if nested {
+                base.join(label)
+            } else {
+                base.clone()
+            };
+            summary += note_export::export_store(dir, &target, opts)?;
+        }
+        Ok(NotesExport {
+            dir: base.exists().then(|| base.to_string_lossy().into_owned()),
+            summary,
+        })
+    })
+    .await
+}
+
+/// Writes one exported note to the path picked in the save dialog. Only text
+/// formats the export produces, so this can't be used to drop other files.
+#[tauri::command]
+pub async fn notes_export_file(path: String, content: String) -> Result<(), String> {
+    let path = PathBuf::from(path);
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase());
+    if !matches!(
+        ext.as_deref(),
+        Some("md" | "markdown" | "html" | "htm" | "txt")
+    ) {
+        return Err("only .md, .html or .txt files can be exported".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || std::fs::write(&path, content))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+}
+
+/// Shows an export folder in the file manager. Folders only.
+#[tauri::command]
+pub fn notes_open_folder(path: String) -> Result<(), String> {
+    let path = PathBuf::from(path);
+    if !path.is_dir() {
+        return Err("not a folder".into());
+    }
+    #[cfg(target_os = "macos")]
+    let program = "open";
+    #[cfg(target_os = "linux")]
+    let program = "xdg-open";
+    #[cfg(target_os = "windows")]
+    let program = "explorer";
+    std::process::Command::new(program)
+        .arg(&path)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("failed to open folder: {e}"))
 }

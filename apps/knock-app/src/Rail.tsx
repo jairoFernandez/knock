@@ -1,3 +1,7 @@
+import { useState } from "react";
+import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
+import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import { t } from "./i18n";
 
 export type GlobalRailMode = "requests" | "kube" | "notes";
@@ -95,6 +99,102 @@ const PROJECT_ITEMS: { mode: ProjectRailMode; label: string; icon: JSX.Element }
   { mode: "notes", label: "Notes", icon: NOTES_ICON },
 ];
 
+interface RailItem<M extends string> {
+  mode: M;
+  label: string;
+  icon: JSX.Element;
+}
+
+const GLOBAL_ORDER_KEY = "knock.rail.global.order";
+const PROJECT_ORDER_KEY = "knock.rail.project.order";
+
+/**
+ * The saved order of the modes: unknown entries are dropped and modes added
+ * since it was saved go at the end, in their default place.
+ */
+function storedOrder<M extends string>(key: string, defaults: readonly M[]): M[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(key) ?? "[]") as unknown;
+    if (!Array.isArray(raw)) return [...defaults];
+    const saved = raw.filter((m): m is M => defaults.includes(m as M));
+    return [...new Set([...saved, ...defaults])];
+  } catch {
+    return [...defaults];
+  }
+}
+
+/** First mode in the user's order of the global rail: the one to start on. */
+export function firstGlobalMode(): GlobalRailMode {
+  return storedOrder(GLOBAL_ORDER_KEY, GLOBAL_ITEMS.map((i) => i.mode))[0];
+}
+
+function SortableRailButton<M extends string>({
+  item,
+  active,
+  onSelect,
+}: {
+  item: RailItem<M>;
+  active: boolean;
+  onSelect: () => void;
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: item.mode });
+  return (
+    <button
+      ref={setNodeRef}
+      {...attributes}
+      {...listeners}
+      className={`rail-btn ${active ? "active" : ""}${isDragging ? " dragging" : ""}`}
+      style={{ transform: CSS.Transform.toString(transform && { ...transform, x: 0 }), transition }}
+      onClick={onSelect}
+      title={t("{label} · drag to reorder", { label: t(item.label) })}
+      aria-label={t(item.label)}
+    >
+      {item.icon}
+    </button>
+  );
+}
+
+function SortableRail<M extends string>({
+  items,
+  storageKey,
+  mode,
+  onChange,
+  className,
+}: {
+  items: RailItem<M>[];
+  storageKey: string;
+  mode: M;
+  onChange: (mode: M) => void;
+  className: string;
+}) {
+  const [order, setOrder] = useState<M[]>(() => storedOrder(storageKey, items.map((i) => i.mode)));
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
+
+  function onDragEnd({ active, over }: DragEndEvent) {
+    if (!over || active.id === over.id) return;
+    const next = arrayMove(order, order.indexOf(active.id as M), order.indexOf(over.id as M));
+    setOrder(next);
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(next));
+    } catch {
+      // kept for this session only
+    }
+  }
+
+  const byMode = new Map(items.map((i) => [i.mode, i]));
+  return (
+    <div className={className}>
+      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+        <SortableContext items={order} strategy={verticalListSortingStrategy}>
+          {order.map((m) => (
+            <SortableRailButton key={m} item={byMode.get(m)!} active={mode === m} onSelect={() => onChange(m)} />
+          ))}
+        </SortableContext>
+      </DndContext>
+    </div>
+  );
+}
+
 interface GlobalProps {
   mode: GlobalRailMode;
   onChange: (mode: GlobalRailMode) => void;
@@ -102,18 +202,7 @@ interface GlobalProps {
 
 export function GlobalRail({ mode, onChange }: GlobalProps) {
   return (
-    <div className="rail">
-      {GLOBAL_ITEMS.map((item) => (
-        <button
-          key={item.mode}
-          className={`rail-btn ${mode === item.mode ? "active" : ""}`}
-          onClick={() => onChange(item.mode)}
-          title={t(item.label)}
-        >
-          {item.icon}
-        </button>
-      ))}
-    </div>
+    <SortableRail items={GLOBAL_ITEMS} storageKey={GLOBAL_ORDER_KEY} mode={mode} onChange={onChange} className="rail" />
   );
 }
 
@@ -124,19 +213,19 @@ interface ProjectProps {
 
 export function ProjectRail({ mode, onChange }: ProjectProps) {
   return (
-    <div className="rail rail-project">
-      {PROJECT_ITEMS.map((item) => (
-        <button
-          key={item.mode}
-          className={`rail-btn ${mode === item.mode ? "active" : ""}`}
-          onClick={() => onChange(item.mode)}
-          title={t(item.label)}
-        >
-          {item.icon}
-        </button>
-      ))}
-    </div>
+    <SortableRail
+      items={PROJECT_ITEMS}
+      storageKey={PROJECT_ORDER_KEY}
+      mode={mode}
+      onChange={onChange}
+      className="rail rail-project"
+    />
   );
+}
+
+/** First mode in the user's order of the project rail. */
+export function firstProjectMode(): ProjectRailMode {
+  return storedOrder(PROJECT_ORDER_KEY, PROJECT_ITEMS.map((i) => i.mode))[0];
 }
 
 // Legacy export.

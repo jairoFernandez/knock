@@ -148,6 +148,9 @@ pub fn run() {
             notes_cmd::notes_discard,
             notes_cmd::notes_agents_global_get,
             notes_cmd::notes_agents_global_set,
+            notes_cmd::notes_export,
+            notes_cmd::notes_export_file,
+            notes_cmd::notes_open_folder,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");

@@ -23,6 +23,7 @@ import { markdownToHtml } from "./notesMarkdown";
 import { NoteReview, type NoteReviewData } from "./NoteReview";
 import { NoteLinksPanel } from "./NoteLinksPanel";
 import { NotesGraph } from "./NotesGraphView";
+import { NoteExportModal } from "./NoteExportModal";
 import { caretPosition, type CaretPosition } from "./caretPosition";
 import {
   authorsLabel,
@@ -147,6 +148,7 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
   const [passDialog, setPassDialog] = useState<PassDialog>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [graphOpen, setGraphOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState<"note" | "all" | null>(null);
   const [now, setNow] = useState(() => Date.now());
 
   // Passphrases of notes unlocked in this session. Never persisted; dropped on
@@ -1206,19 +1208,31 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
               {t("Tags")}
             </button>
           </div>
-          <button
-            className={`notes-icon-btn notes-graph-btn${graphOpen ? " active" : ""}`}
-            onClick={() => setGraphOpen((g) => !g)}
-            title={t("Knowledge graph")}
-            aria-pressed={graphOpen}
-          >
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden>
-              <circle cx="3.5" cy="4" r="1.8" stroke="currentColor" strokeWidth="1.3" />
-              <circle cx="12.5" cy="3.5" r="1.8" stroke="currentColor" strokeWidth="1.3" />
-              <circle cx="8" cy="12" r="2" stroke="currentColor" strokeWidth="1.3" />
-              <path d="M5.2 4.6l1.9 5.6M10.9 4.6L8.9 10.2M5.3 3.9h5.4" stroke="currentColor" strokeWidth="1.3" />
-            </svg>
-          </button>
+          <div className="notes-sidebar-tools">
+            <button
+              className="notes-icon-btn notes-graph-btn"
+              onClick={() => setExportOpen("all")}
+              title={t("Export notes")}
+            >
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden>
+                <path d="M8 2v8M4.8 6.8L8 10l3.2-3.2" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M2.5 10.5v2a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-2" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+              </svg>
+            </button>
+            <button
+              className={`notes-icon-btn notes-graph-btn${graphOpen ? " active" : ""}`}
+              onClick={() => setGraphOpen((g) => !g)}
+              title={t("Knowledge graph")}
+              aria-pressed={graphOpen}
+            >
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden>
+                <circle cx="3.5" cy="4" r="1.8" stroke="currentColor" strokeWidth="1.3" />
+                <circle cx="12.5" cy="3.5" r="1.8" stroke="currentColor" strokeWidth="1.3" />
+                <circle cx="8" cy="12" r="2" stroke="currentColor" strokeWidth="1.3" />
+                <path d="M5.2 4.6l1.9 5.6M10.9 4.6L8.9 10.2M5.3 3.9h5.4" stroke="currentColor" strokeWidth="1.3" />
+              </svg>
+            </button>
+          </div>
         </div>
         <div className="notes-search">
           <input
@@ -1245,6 +1259,7 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
         {graphOpen && (
           <NotesGraph
             index={index}
+            cacheKey={workspaceRoot ?? "global"}
             current={selected}
             workspaceName={workspaceName}
             onOpenNote={(scope, name, isEncrypted) => {
@@ -1320,6 +1335,15 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
                   <>
                     <div className="notes-menu-backdrop" onClick={() => setMenuOpen(false)} />
                     <div className="notes-menu">
+                      <button
+                        disabled={locked}
+                        onClick={() => {
+                          setMenuOpen(false);
+                          setExportOpen("note");
+                        }}
+                      >
+                        {t("Export…")}
+                      </button>
                       {!encrypted && (
                         <button
                           onClick={() => {
@@ -1473,6 +1497,17 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
           </>
         )}
       </section>
+
+      {exportOpen && (
+        <NoteExportModal
+          workspaceRoot={workspaceRoot}
+          workspaceName={workspaceName}
+          note={selected && !locked ? { scope: selected.scope, name: selected.name, content, encrypted } : null}
+          renderHtml={(markdown, scope) => renderMarkdown(markdown, index, scope)}
+          initial={exportOpen}
+          onClose={() => setExportOpen(null)}
+        />
+      )}
 
       {passDialog && (
         <PassphraseDialog

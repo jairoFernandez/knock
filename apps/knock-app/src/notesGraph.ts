@@ -219,3 +219,14 @@ export function neighbourhood(id: string, edges: readonly GraphEdge[]): Set<stri
   }
   return out;
 }
+
+/**
+ * Identifies the shape of a graph: the same nodes and edges give the same
+ * string, whatever their order, so a re-index that changed nothing keeps the
+ * saved layout.
+ */
+export function graphSignature(graph: GraphData): string {
+  const nodes = graph.nodes.map((n) => n.id).sort();
+  const edges = graph.edges.map((e) => (e.source < e.target ? `${e.source}>${e.target}` : `${e.target}>${e.source}`)).sort();
+  return `${nodes.join("\n")}\n--\n${edges.join("\n")}`;
+}

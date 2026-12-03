@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildGraph, layoutStep, neighbourhood, noteId, seedPositions } from "../.test-dist/src/notesGraph.js";
+import { buildGraph, graphSignature, layoutStep, neighbourhood, noteId, seedPositions } from "../.test-dist/src/notesGraph.js";
 
 const note = (scope, name, extra = {}) => ({
   scope,
@@ -76,4 +76,12 @@ test("seedPositions keeps known positions and neighbourhood includes the node", 
   const pos = seedPositions(g.nodes, prev);
   assert.equal(pos.get(noteId("global", "A")).x, 5);
   assert.deepEqual([...neighbourhood(noteId("global", "B"), g.edges)].sort(), ids(g));
+});
+
+test("the signature ignores order and changes with the links", () => {
+  const g = buildGraph(index, { tags: false, files: false, orphans: false });
+  const shuffled = { nodes: [...g.nodes].reverse(), edges: g.edges.map((e) => ({ ...e, source: e.target, target: e.source })) };
+  assert.equal(graphSignature(shuffled), graphSignature(g));
+  const fewer = buildGraph({ ...index, notes: index.notes.filter((n) => n.name !== "C") }, { tags: false, files: false, orphans: false });
+  assert.notEqual(graphSignature(fewer), graphSignature(g));
 });
