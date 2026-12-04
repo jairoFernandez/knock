@@ -27,7 +27,7 @@
         "default-src": "'self'",
         "script-src": "'self'",
         "style-src": "'self' 'unsafe-inline'",
-        "img-src": "'self' data: https://avatars.githubusercontent.com",
+        "img-src": "'self' data: blob: https://avatars.githubusercontent.com",
         "font-src": "'self'",
         "connect-src": "'self' ipc: http://ipc.localhost https://api.github.com",
         "object-src": "'none'",

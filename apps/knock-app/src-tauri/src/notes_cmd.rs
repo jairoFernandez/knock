@@ -1,4 +1,5 @@
 use knock_core::catalog;
+use knock_core::note_attachments;
 use knock_core::note_export;
 use knock_core::note_graph::{self, Graph, Link, Stores};
 use knock_core::note_history::{self, Pending};
@@ -368,8 +369,16 @@ pub async fn notes_export(
 
 /// Writes one exported note to the path picked in the save dialog. Only text
 /// formats the export produces, so this can't be used to drop other files.
+/// `images` (attachment paths of the note in `scope`) are copied into an
+/// `attachments` folder beside the file, so its relative links keep working.
 #[tauri::command]
-pub async fn notes_export_file(path: String, content: String) -> Result<(), String> {
+pub async fn notes_export_file(
+    path: String,
+    content: String,
+    scope: Option<String>,
+    root: Option<String>,
+    images: Option<Vec<String>>,
+) -> Result<(), String> {
     let path = PathBuf::from(path);
     let ext = path
         .extension()
@@ -381,10 +390,74 @@ pub async fn notes_export_file(path: String, content: String) -> Result<(), Stri
     ) {
         return Err("only .md, .html or .txt files can be exported".into());
     }
-    tauri::async_runtime::spawn_blocking(move || std::fs::write(&path, content))
-        .await
-        .map_err(|e| e.to_string())?
-        .map_err(|e| e.to_string())
+    let images = images.unwrap_or_default();
+    let store = if images.is_empty() {
+        None
+    } else {
+        Some(store_dir(
+            scope.as_deref().unwrap_or("global"),
+            root.as_deref(),
+        )?)
+    };
+    blocking(move || {
+        std::fs::write(&path, content)?;
+        let (Some(store), Some(parent)) = (store, path.parent()) else {
+            return Ok(());
+        };
+        for rel in &images {
+            let Ok(src) = note_attachments::resolve(&store, rel) else {
+                continue;
+            };
+            if src.is_file() {
+                let dest = note_attachments::resolve(parent, rel)?;
+                std::fs::create_dir_all(parent.join(note_attachments::DIR))?;
+                std::fs::copy(&src, dest)?;
+            }
+        }
+        Ok(())
+    })
+    .await
+}
+
+/// Saves an image pasted into a note (base64 `data`) and returns the path to
+/// write in it.
+#[tauri::command]
+pub async fn notes_attachment_save(
+    scope: String,
+    root: Option<String>,
+    label: String,
+    ext: String,
+    data: String,
+) -> Result<String, String> {
+    use base64::Engine;
+    let dir = store_dir(&scope, root.as_deref())?;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data)
+        .map_err(|e| format!("invalid image data: {e}"))?;
+    blocking(move || note_attachments::save(&dir, &label, &ext, &bytes)).await
+}
+
+/// Copies an image file (dropped or picked) into the store.
+#[tauri::command]
+pub async fn notes_attachment_import(
+    scope: String,
+    root: Option<String>,
+    path: String,
+) -> Result<String, String> {
+    let dir = store_dir(&scope, root.as_deref())?;
+    blocking(move || note_attachments::import(&dir, &PathBuf::from(path))).await
+}
+
+/// The bytes of an attachment, for the preview.
+#[tauri::command]
+pub async fn notes_attachment_read(
+    scope: String,
+    root: Option<String>,
+    path: String,
+) -> Result<tauri::ipc::Response, String> {
+    let dir = store_dir(&scope, root.as_deref())?;
+    let (bytes, _) = blocking(move || note_attachments::read(&dir, &path)).await?;
+    Ok(tauri::ipc::Response::new(bytes))
 }
 
 /// Shows an export folder in the file manager. Folders only.

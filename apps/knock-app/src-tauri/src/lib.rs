@@ -150,6 +150,9 @@ pub fn run() {
             notes_cmd::notes_agents_global_set,
             notes_cmd::notes_export,
             notes_cmd::notes_export_file,
+            notes_cmd::notes_attachment_save,
+            notes_cmd::notes_attachment_import,
+            notes_cmd::notes_attachment_read,
             notes_cmd::notes_open_folder,
         ])
         .build(tauri::generate_context!())

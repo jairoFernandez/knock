@@ -9,6 +9,7 @@
 import hljs from "highlight.js/lib/common";
 import { Marked, type Tokens } from "marked";
 import { refLabel } from "./noteRefs.js";
+import { isAttachment } from "./notesFormat.js";
 
 const MASK = "••••••••";
 
@@ -75,11 +76,37 @@ function codeBlock({ text, lang }: Tokens.Code): string {
   );
 }
 
+/** The `src` for an image stored next to the notes (`attachments/…`):
+ *  null while it loads, "" when it is missing. */
+export type ImageResolver = (path: string) => string | null;
+
+let resolveImage: ImageResolver = () => null;
+
+/** `![alt|300](…)` (as in Obsidian) sets the width. */
+function sized(text: string): { alt: string; width: string } {
+  const m = /^(.*?)\s*\|\s*(\d{1,4})(?:x\d{1,4})?$/.exec(text);
+  return m ? { alt: m[1], width: ` width="${m[2]}"` } : { alt: text, width: "" };
+}
+
 /** Remote images are not loaded (see the CSP): just opening a note would tell
  *  that server about it, with whatever was put in the URL. Shown as a link. */
 function image({ href, text }: Tokens.Image): string {
-  if (/^data:image\//i.test(href)) return `<img src="${escapeHtml(href)}" alt="${escapeHtml(text)}">`;
-  return `<a href="${escapeHtml(href)}" class="note-remote-image">${escapeHtml(text || href)}</a>`;
+  const { alt, width } = sized(text);
+  if (/^data:image\//i.test(href)) return `<img src="${escapeHtml(href)}" alt="${escapeHtml(alt)}"${width}>`;
+  let path = href;
+  try {
+    path = decodeURI(href);
+  } catch {
+    // keep as written
+  }
+  if (isAttachment(path)) {
+    path = path.replace(/^\.\//, "");
+    const src = resolveImage(path);
+    if (src) return `<img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" title="${escapeHtml(path)}"${width}>`;
+    const state = src === null ? "loading" : "missing";
+    return `<span class="note-image-placeholder ${state}" title="${escapeHtml(path)}">${escapeHtml(alt || path)}</span>`;
+  }
+  return `<a href="${escapeHtml(href)}" class="note-remote-image">${escapeHtml(alt || href)}</a>`;
 }
 
 // Mirrors `knock_core::note_refs::tags`: `#` after the start, a space, `(` or
@@ -157,7 +184,12 @@ const notesMarked = new Marked(
   },
 );
 
-export function markdownToHtml(src: string, resolve: RefKindResolver = () => "note"): string {
+export function markdownToHtml(
+  src: string,
+  resolve: RefKindResolver = () => "note",
+  images: ImageResolver = () => null,
+): string {
   resolveKind = resolve;
+  resolveImage = images;
   return notesMarked.parse(src, { async: false }) as string;
 }

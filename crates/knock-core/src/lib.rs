@@ -9,6 +9,7 @@ pub mod history;
 pub mod kubeconfigs;
 pub mod model;
 pub mod note_agent;
+pub mod note_attachments;
 pub mod note_export;
 pub mod note_graph;
 pub mod note_history;

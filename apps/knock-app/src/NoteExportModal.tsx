@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { t, tn } from "./i18n";
-import { escapeHtml } from "./notesMarkdown";
+import { escapeHtml, type ImageResolver } from "./notesMarkdown";
+import { attachmentsIn, imageType } from "./notesFormat";
 import type { NoteScope } from "./notesModel";
 import { maskSecrets } from "./noteRefs";
 
@@ -19,7 +20,7 @@ interface Props {
   /** The note on screen, unlocked; null when none is open (or it is locked). */
   note: OpenNote | null;
   /** Markdown → sanitized HTML, as the preview renders it. */
-  renderHtml: (markdown: string, scope: NoteScope) => string;
+  renderHtml: (markdown: string, scope: NoteScope, images?: ImageResolver) => string;
   initial: "note" | "all";
   onClose: () => void;
 }
@@ -29,9 +30,17 @@ interface ExportResult {
   notes: number;
   encryptedCopied: number;
   encryptedSkipped: number;
+  images: number;
 }
 
 type Done = { kind: "file"; path: string } | { kind: "folder"; result: ExportResult };
+
+function toBase64(buf: ArrayBuffer): string {
+  const bytes = new Uint8Array(buf);
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -101,9 +110,26 @@ export function NoteExportModal({ workspaceRoot, workspaceName, note, renderHtml
     });
     if (!path) return;
     const markdown = includeSecrets ? n.content : maskSecrets(n.content);
-    const content =
-      format === "md" ? markdown : htmlDocument(n.name, renderHtml(markdown, n.scope), document.documentElement.lang || "en");
-    await invoke("notes_export_file", { path, content });
+    const images = attachmentsIn(markdown);
+    const root = n.scope === "workspace" ? workspaceRoot : null;
+    let content = markdown;
+    if (format === "html") {
+      // A web page travels alone: its images go inside it.
+      const inline = new Map<string, string>();
+      for (const image of images) {
+        const buf = await invoke<ArrayBuffer>("notes_attachment_read", { scope: n.scope, root, path: image }).catch(() => null);
+        if (buf) inline.set(image, `data:${imageType(image) ?? "application/octet-stream"};base64,${toBase64(buf)}`);
+      }
+      const html = renderHtml(markdown, n.scope, (p) => inline.get(p) ?? "");
+      content = htmlDocument(n.name, html, document.documentElement.lang || "en");
+    }
+    await invoke("notes_export_file", {
+      path,
+      content,
+      scope: n.scope,
+      root,
+      images: format === "md" ? images : [],
+    });
     setDone({ kind: "file", path });
   }
 
@@ -153,6 +179,7 @@ export function NoteExportModal({ workspaceRoot, workspaceName, note, renderHtml
                 {tn(r.notes, "{count} note exported", "{count} notes exported")}
                 {r.encryptedCopied > 0 &&
                   ` · ${tn(r.encryptedCopied, "{count} encrypted note copied still encrypted", "{count} encrypted notes copied still encrypted")}`}
+                {r.images > 0 && ` · ${tn(r.images, "{count} image", "{count} images")}`}
                 {r.encryptedSkipped > 0 &&
                   ` · ${tn(r.encryptedSkipped, "{count} encrypted note left out", "{count} encrypted notes left out")}`}
               </div>

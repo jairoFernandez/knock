@@ -1,4 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { writeClipboard } from "./clipboard";
 import { t, tn, useLanguage } from "./i18n";
 import DOMPurify from "dompurify";
@@ -19,7 +21,9 @@ import {
   type NoteScope,
   type TagNode,
 } from "./notesModel";
-import { markdownToHtml } from "./notesMarkdown";
+import { markdownToHtml, type ImageResolver } from "./notesMarkdown";
+import { IMAGE_EXTENSIONS, IMAGE_TYPES, attachmentsIn, imageMarkdown, imageType, insertBlock, tableKey } from "./notesFormat";
+import { NoteToolbar, actionEdit, applyEdit, type ToolbarAction } from "./NoteToolbar";
 import { NoteReview, type NoteReviewData } from "./NoteReview";
 import { NoteLinksPanel } from "./NoteLinksPanel";
 import { NotesGraph } from "./NotesGraphView";
@@ -96,14 +100,29 @@ function pruneTags(nodes: TagNode<IndexedNote>[], q: string): TagNode<IndexedNot
 
 const keyOf = (s: Selection) => `${s.scope}\u0000${s.name}`;
 
-function renderMarkdown(src: string, index: NotesIndex, from: NoteScope): string {
-  const html = markdownToHtml(src, (inner) => resolveRef(index, from, inner).kind);
+// DOMPurify's default list plus blob:, the URLs of images loaded from the
+// notes' attachments folder.
+const SAFE_URI = /^(?:(?:(?:f|ht)tps?|mailto|tel|callto|sms|cid|xmpp|matrix|blob):|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$))/i;
+
+const isImagePath = (path: string) => !!imageType(path);
+
+function renderMarkdown(src: string, index: NotesIndex, from: NoteScope, images?: ImageResolver): string {
+  const html = markdownToHtml(src, (inner) => resolveRef(index, from, inner).kind, images);
   // Task checkboxes come out disabled, and disabled inputs get no clicks:
   // enable them so they can be ticked from the preview (see onPreviewClick).
-  return DOMPurify.sanitize(html)
+  return DOMPurify.sanitize(html, { ALLOWED_URI_REGEXP: SAFE_URI })
     .replace(/<input ([^>]*?)disabled="" ([^>]*?type="checkbox")/g, "<input $1$2")
     .replace(/(data-secret-action="reveal">)Show</g, `$1${t("Show")}<`)
     .replace(/(data-(?:secret|code)-action="copy">)Copy</g, `$1${t("Copy")}<`);
+}
+
+function fileBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).replace(/^data:[^,]*,/, ""));
+    reader.onerror = () => reject(reader.error ?? new Error("could not read the image"));
+    reader.readAsDataURL(file);
+  });
 }
 
 function sameList(a: readonly NoteMeta[], b: readonly NoteMeta[]): boolean {
@@ -150,6 +169,8 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
   const [graphOpen, setGraphOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState<"note" | "all" | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const [imagesVersion, setImagesVersion] = useState(0);
+  const [dropping, setDropping] = useState(false);
 
   // Passphrases of notes unlocked in this session. Never persisted; dropped on
   // Lock and when the view unmounts.
@@ -167,6 +188,9 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
   const conflictRef = useRef<"pending" | "overwrite" | null>(null);
   const pendingHeading = useRef<{ key: string; heading: string } | null>(null);
   const syncingScroll = useRef(false);
+  /** Attachment → blob URL ("" when it could not be read), per store. */
+  const imageUrls = useRef(new Map<string, string>());
+  const imagesLoading = useRef(new Set<string>());
 
   contentRef.current = content;
   selectedRef.current = selected;
@@ -175,6 +199,10 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
   const rootArg = useCallback(
     (scope: NoteScope) => (scope === "workspace" ? workspaceRoot : null),
     [workspaceRoot],
+  );
+  const imageKey = useCallback(
+    (scope: NoteScope, path: string) => `${scope}\u0000${rootArg(scope) ?? ""}\u0000${path}`,
+    [rootArg],
   );
 
   const refresh = useCallback(
@@ -640,9 +668,38 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
   const language = useLanguage();
   const html = useMemo(() => {
     if (layout === "edit" || locked) return "";
-    return renderMarkdown(content, index, selected?.scope ?? "global");
+    const scope = selected?.scope ?? "global";
+    const images: ImageResolver = (path) => imageUrls.current.get(imageKey(scope, path)) ?? null;
+    return renderMarkdown(content, index, scope, images);
     // language: the preview's buttons are translated into the HTML.
-  }, [content, layout, locked, index, selected?.scope, language]);
+    // imagesVersion: an image finished loading.
+  }, [content, layout, locked, index, selected?.scope, language, imagesVersion, imageKey]);
+
+  useEffect(() => {
+    if (!selected || locked || layout === "edit") return;
+    const scope = selected.scope;
+    for (const path of attachmentsIn(content)) {
+      const key = imageKey(scope, path);
+      if (imageUrls.current.has(key) || imagesLoading.current.has(key)) continue;
+      imagesLoading.current.add(key);
+      void invoke<ArrayBuffer>("notes_attachment_read", { scope, root: rootArg(scope), path })
+        .then((buf) => URL.createObjectURL(new Blob([buf], { type: imageType(path) })))
+        .catch(() => "")
+        .then((url) => {
+          imageUrls.current.set(key, url);
+          imagesLoading.current.delete(key);
+          setImagesVersion((v) => v + 1);
+        });
+    }
+  }, [content, selected, locked, layout, imageKey, rootArg]);
+
+  useEffect(() => {
+    const urls = imageUrls.current;
+    return () => {
+      for (const url of urls.values()) if (url) URL.revokeObjectURL(url);
+      urls.clear();
+    };
+  }, []);
 
   useEffect(() => {
     const pending = pendingHeading.current;
@@ -720,6 +777,30 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
       void flush();
       return;
     }
+    const shortcut: Record<string, ToolbarAction> = { b: "bold", i: "italic", k: "link", e: "code" };
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && shortcut[e.key.toLowerCase()]) {
+      e.preventDefault();
+      runAction(shortcut[e.key.toLowerCase()]);
+      return;
+    }
+    const tableMove =
+      e.metaKey || e.ctrlKey || e.altKey || e.nativeEvent.isComposing
+        ? null
+        : e.key === "Tab"
+          ? e.shiftKey
+            ? "prev"
+            : "next"
+          : e.key === "Enter" && !e.shiftKey
+            ? "newRow"
+            : null;
+    if (tableMove) {
+      const edit = tableKey(ta.value, ta.selectionStart, tableMove);
+      if (edit) {
+        e.preventDefault();
+        applyEdit(ta, edit, setContent);
+        return;
+      }
+    }
     if (e.key === "Tab" && !e.metaKey && !e.ctrlKey && !e.altKey) {
       e.preventDefault();
       const { selectionStart: s, selectionEnd: end, value } = ta;
@@ -756,6 +837,102 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
       setContent(ta.value);
     }
   }
+
+  function runAction(action: ToolbarAction) {
+    const ta = editorRef.current;
+    if (!ta) return;
+    applyEdit(ta, actionEdit(action, ta.value, ta.selectionStart, ta.selectionEnd), setContent);
+  }
+
+  const imagesBlocked = encrypted
+    ? t("Encrypted notes can't hold images: the attachments folder is not encrypted.")
+    : undefined;
+
+  /** Stores the images and writes them into the note: at the caret while
+   *  editing, at the end otherwise. */
+  async function addImages(items: ({ path: string } | { file: File })[]) {
+    const sel = selectedRef.current;
+    if (!sel || lockedRef.current || !items.length) return;
+    if (imagesBlocked) {
+      setError(imagesBlocked);
+      return;
+    }
+    const lines: string[] = [];
+    for (const item of items) {
+      try {
+        if ("path" in item) {
+          const path = await invoke<string>("notes_attachment_import", {
+            scope: sel.scope,
+            root: rootArg(sel.scope),
+            path: item.path,
+          });
+          lines.push(imageMarkdown(path, item.path.split(/[\\/]/).pop() ?? "image"));
+        } else {
+          const ext = Object.keys(IMAGE_TYPES).find((k) => IMAGE_TYPES[k] === item.file.type) ?? "png";
+          const data = await fileBase64(item.file);
+          const path = await invoke<string>("notes_attachment_save", {
+            scope: sel.scope,
+            root: rootArg(sel.scope),
+            label: sel.name,
+            ext,
+            data,
+          });
+          lines.push(imageMarkdown(path, item.file.name && item.file.name !== "image.png" ? item.file.name : sel.name));
+        }
+      } catch (e) {
+        setError(errText(e));
+      }
+    }
+    if (!lines.length || selectedRef.current !== sel) return;
+    const text = lines.join("\n");
+    const ta = editorRef.current;
+    if (ta) applyEdit(ta, insertBlock(ta.value, ta.selectionEnd, text), setContent);
+    else setContent((c) => insertBlock(c, c.length, text).value);
+  }
+
+  async function pickImages() {
+    const picked = await openDialog({
+      multiple: true,
+      title: t("Add images to the note"),
+      filters: [{ name: t("Images"), extensions: IMAGE_EXTENSIONS }],
+    });
+    const paths = picked === null ? [] : Array.isArray(picked) ? picked : [picked];
+    await addImages(paths.map((path) => ({ path })));
+  }
+
+  function onEditorPaste(e: React.ClipboardEvent<HTMLTextAreaElement>) {
+    const files = Array.from(e.clipboardData.files).filter((f) => f.type.startsWith("image/"));
+    if (!files.length) return;
+    e.preventDefault();
+    void addImages(files.map((file) => ({ file })));
+  }
+
+  // Files dropped from the system arrive as paths through Tauri, not as DOM
+  // drop events.
+  const addImagesRef = useRef(addImages);
+  addImagesRef.current = addImages;
+  const canDrop = !!selected && !locked && !graphOpen;
+  useEffect(() => {
+    if (!canDrop) return;
+    let unlisten: (() => void) | undefined;
+    let gone = false;
+    void getCurrentWebview()
+      .onDragDropEvent((event) => {
+        const p = event.payload;
+        if (p.type === "enter") setDropping(p.paths.some(isImagePath));
+        else if (p.type === "leave") setDropping(false);
+        else if (p.type === "drop") {
+          setDropping(false);
+          void addImagesRef.current(p.paths.filter(isImagePath).map((path) => ({ path })));
+        }
+      })
+      .then((fn) => (gone ? fn() : (unlisten = fn)));
+    return () => {
+      gone = true;
+      unlisten?.();
+      setDropping(false);
+    };
+  }, [canDrop]);
 
   function scrollToHeading(heading: string) {
     const found = Array.from(previewRef.current?.querySelectorAll("h1,h2,h3,h4,h5,h6") ?? []).find((h) =>
@@ -1430,7 +1607,16 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
                 {unlockError && <div className="notes-unlock-error">{unlockError}</div>}
               </div>
             ) : (
-              <div className={`notes-body layout-${layout}`}>
+              <>
+              {layout !== "preview" && (
+                <NoteToolbar onAction={runAction} onImage={() => void pickImages()} imageDisabled={imagesBlocked} />
+              )}
+              <div className={`notes-body layout-${layout}${dropping ? " dropping" : ""}`}>
+                {dropping && (
+                  <div className="notes-drop-hint">
+                    {imagesBlocked ?? t("Drop to add the images to this note")}
+                  </div>
+                )}
                 {layout !== "preview" && (
                   <div className="notes-editor-wrap">
                   <textarea
@@ -1445,6 +1631,7 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
                       updateCompletion(e.target);
                     }}
                     onKeyDown={onEditorKeyDown}
+                    onPaste={onEditorPaste}
                     onKeyUp={(e) => {
                       if (/^(Arrow(Left|Right)|Home|End)$/.test(e.key)) updateCompletion(e.currentTarget);
                     }}
@@ -1474,6 +1661,7 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
                   />
                 )}
               </div>
+              </>
             )}
 
             <NoteLinksPanel
@@ -1503,7 +1691,7 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
           workspaceRoot={workspaceRoot}
           workspaceName={workspaceName}
           note={selected && !locked ? { scope: selected.scope, name: selected.name, content, encrypted } : null}
-          renderHtml={(markdown, scope) => renderMarkdown(markdown, index, scope)}
+          renderHtml={(markdown, scope, images) => renderMarkdown(markdown, index, scope, images)}
           initial={exportOpen}
           onClose={() => setExportOpen(null)}
         />

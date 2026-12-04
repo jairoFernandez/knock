@@ -3,6 +3,7 @@
 //! secrets masked unless asked for, encrypted notes copied still sealed or
 //! left out.
 
+use crate::note_attachments;
 use crate::note_refs;
 use crate::notes::{self, NoteError};
 use serde::Serialize;
@@ -25,6 +26,7 @@ pub struct ExportSummary {
     pub notes: usize,
     pub encrypted_copied: usize,
     pub encrypted_skipped: usize,
+    pub images: usize,
 }
 
 impl std::ops::AddAssign for ExportSummary {
@@ -32,6 +34,7 @@ impl std::ops::AddAssign for ExportSummary {
         self.notes += o.notes;
         self.encrypted_copied += o.encrypted_copied;
         self.encrypted_skipped += o.encrypted_skipped;
+        self.images += o.images;
     }
 }
 
@@ -80,6 +83,9 @@ pub fn export_store(
         };
         fs::write(dest.join(format!("{}.md", meta.name)), text)?;
         summary.notes += 1;
+    }
+    if summary.notes > 0 {
+        summary.images = note_attachments::copy_all(src, dest)?;
     }
     Ok(summary)
 }
@@ -146,7 +152,8 @@ mod tests {
             ExportSummary {
                 notes: 1,
                 encrypted_copied: 0,
-                encrypted_skipped: 1
+                encrypted_skipped: 1,
+                images: 0
             }
         );
         let text = fs::read_to_string(dest.join("Plain.md")).unwrap();
@@ -165,7 +172,8 @@ mod tests {
             ExportSummary {
                 notes: 1,
                 encrypted_copied: 1,
-                encrypted_skipped: 0
+                encrypted_skipped: 0,
+                images: 0
             }
         );
         assert!(fs::read_to_string(dest.join("Plain.md"))

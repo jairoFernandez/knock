@@ -75,3 +75,11 @@ test("#tags become links, like the ones the index finds", () => {
   assert.match(html, /<code>#code<\/code>/);
   assert.match(html, /data-note-ref="N#h"/);
 });
+
+test("attachment images use the resolver; width from alt", () => {
+  const md = "![Shot|300](attachments/shot-1.png) ![x](./attachments/gone.png) ![y](attachments/wait.png)";
+  const html = markdownToHtml(md, undefined, (p) => (p === "attachments/shot-1.png" ? "blob:k/1" : p.includes("gone") ? "" : null));
+  assert.match(html, /<img src="blob:k\/1" alt="Shot" title="attachments\/shot-1\.png" width="300">/);
+  assert.match(html, /class="note-image-placeholder missing" title="attachments\/gone\.png">x</);
+  assert.match(html, /class="note-image-placeholder loading"/);
+});
