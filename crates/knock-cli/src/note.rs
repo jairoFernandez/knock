@@ -130,6 +130,22 @@ pub enum NoteCmd {
         #[arg(long)]
         scope: Option<String>,
     },
+    /// Copy an image next to the notes and print the markdown that shows it
+    Attach {
+        /// Image file (png, jpg, gif, webp, avif, bmp, svg)
+        file: PathBuf,
+        /// What the image shows; defaults to the file name
+        #[arg(long)]
+        alt: Option<String>,
+        #[arg(long)]
+        scope: Option<String>,
+    },
+    /// Print the file behind a note's `attachments/<file>` image, to open it
+    Image {
+        path: String,
+        #[arg(long)]
+        scope: Option<String>,
+    },
     /// Declare relations of an encrypted note, visible while it is locked
     Relate {
         name: String,
@@ -394,6 +410,16 @@ pub fn run(cmd: NoteCmd) -> Result<()> {
         }
         NoteCmd::Rename { name, to, scope } => {
             print_json(&vault()?.rename(&name, scope_opt(scope)?, &to)?)?;
+        }
+        NoteCmd::Attach { file, alt, scope } => {
+            let file = std::path::absolute(&file)?;
+            print_json(&vault()?.attach(scope_or_workspace(scope)?, &file, alt.as_deref())?)?;
+        }
+        NoteCmd::Image { path, scope } => {
+            println!(
+                "{}",
+                vault()?.image(&path, scope_opt(scope)?)?.file.display()
+            );
         }
         NoteCmd::Relate {
             name,

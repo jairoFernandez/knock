@@ -22,7 +22,7 @@ requests, flows and environments stored as TOML and versioned with git.
   - `knock import curl '<curl command>'` — turn a curl into a request file.
   - `knock env use <name>` / `knock env show` — switch environment.
   - `knock mock serve` — serve the `[mock]` responses as a local API.
-  - `knock note recall|remember|list|tags|read|search|links|write|append|rename` — the user's notes.
+  - `knock note recall|remember|list|tags|read|search|links|write|append|rename|attach|image` — the user's notes.
 
 Output is redacted: tokens, passwords, cookies and values that only exist in
 `environments/*.local.toml` show as `[redacted:<name>]`. Do not try to read or
@@ -102,6 +102,17 @@ they show as `unreviewed`, so verify them before relying on them.
   `[redacted:secret-N]`. Keep those placeholders when rewriting a note.
 - Encrypted notes cannot be read or changed; they only have declared relations
   (`knock note relate`).
+
+The user reads notes rendered in the Knock app, as GitHub-flavored markdown:
+headings, tables, `- [ ]` task lists, fenced code with a language and `#tags`
+all display properly, so use them where they help.
+
+Notes can show images. `knock_notes_attach` (or `knock note attach <file>`)
+copies a screenshot or a diagram you rendered next to the notes of a scope and
+returns the line to put in a note of that scope: `![alt](attachments/<file>)`;
+`![alt|400](...)` sets the width. To look at an image a note shows, use
+`knock_notes_image` (or `knock note image attachments/<file>`, which prints the
+file's path). Encrypted notes cannot hold images.
 
 ## Verifying your changes
 

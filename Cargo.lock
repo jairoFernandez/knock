@@ -2780,6 +2780,7 @@ name = "knock-cli"
 version = "0.0.34"
 dependencies = [
  "anyhow",
+ "base64 0.22.1",
  "clap",
  "indexmap 2.14.2",
  "knock-core",

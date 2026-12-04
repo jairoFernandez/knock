@@ -6,6 +6,7 @@
 //! the user's opt-in.
 
 use crate::catalog;
+use crate::note_attachments;
 use crate::note_graph::{self, Backlink, Entry, Graph, Link, NoteId, Stores};
 use crate::note_history::{self, Author, Pending};
 use crate::note_refs;
@@ -135,6 +136,23 @@ pub struct Written {
     pub name: String,
     pub created: bool,
     pub version: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Attached {
+    pub scope: Scope,
+    /// Where the image is, relative to the notes of `scope`.
+    pub path: String,
+    /// Ready to paste into a note of the same scope.
+    pub markdown: String,
+}
+
+/// An image a note shows (`attachments/<file>`).
+#[derive(Debug)]
+pub struct Image {
+    pub scope: Scope,
+    pub file: PathBuf,
+    pub mime: &'static str,
 }
 
 #[derive(Debug, Serialize)]
@@ -650,6 +668,57 @@ impl Vault {
         })
     }
 
+    /// Copy the image at `src` next to the notes of `scope`, for a note there
+    /// to show with the returned markdown.
+    pub fn attach(
+        &self,
+        scope: Scope,
+        src: &Path,
+        alt: Option<&str>,
+    ) -> Result<Attached, NoteError> {
+        let dir = self.dir(scope)?;
+        let path = note_attachments::import(&dir, src)?;
+        let alt = alt
+            .map(str::to_string)
+            .or_else(|| src.file_stem().and_then(|s| s.to_str()).map(str::to_string))
+            .unwrap_or_default()
+            .replace(['[', ']', '\n'], " ");
+        Ok(Attached {
+            scope,
+            markdown: format!("![{}]({path})", alt.trim()),
+            path,
+        })
+    }
+
+    /// The file behind an `attachments/<file>` reference; without a scope,
+    /// the workspace's first.
+    pub fn image(&self, path: &str, scope: Option<Scope>) -> Result<Image, NoteError> {
+        self.check_scope(scope)?;
+        let scopes = match scope {
+            Some(s) => vec![s],
+            None => vec![Scope::Workspace, Scope::Global],
+        };
+        for scope in scopes {
+            let Some(dir) = self.stores.dir(scope) else {
+                continue;
+            };
+            let file = note_attachments::resolve(&dir, path)?;
+            let Ok(meta) = std::fs::symlink_metadata(&file) else {
+                continue;
+            };
+            if !meta.is_file() {
+                return invalid(format!("{path} is not a regular file"));
+            }
+            let mime = file
+                .extension()
+                .and_then(|e| e.to_str())
+                .and_then(note_attachments::mime_of)
+                .ok_or_else(|| NoteError::Invalid(format!("not an image: {path}")))?;
+            return Ok(Image { scope, file, mime });
+        }
+        Err(NoteError::NotFound(path.to_string()))
+    }
+
     /// Add text at the end of a note, creating it if needed.
     pub fn append(&self, name: &str, scope: Scope, text: &str) -> Result<Written, NoteError> {
         let (dir, existing) = self.writable(name, scope)?;
@@ -819,6 +888,26 @@ mod tests {
 
     fn raw(v: &Vault, name: &str) -> String {
         notes::read(&v.dir(Ws).unwrap(), name, None).unwrap()
+    }
+
+    #[test]
+    fn images_are_attached_and_found_by_scope() {
+        let (d, v) = vault(false);
+        let src = d.path().join("Login flow.png");
+        std::fs::write(&src, b"png").unwrap();
+        let a = v.attach(Ws, &src, None).unwrap();
+        assert!(a.path.starts_with("attachments/login-flow-"));
+        assert_eq!(a.markdown, format!("![Login flow]({})", a.path));
+        let img = v.image(&a.path, None).unwrap();
+        assert_eq!((img.scope, img.mime), (Ws, "image/png"));
+        assert_eq!(std::fs::read(img.file).unwrap(), b"png");
+        assert!(v
+            .attach(Global, &src, None)
+            .unwrap_err()
+            .to_string()
+            .contains("not shared"));
+        assert!(v.image("attachments/none.png", None).is_err());
+        assert!(v.image("../knock.toml", None).is_err());
     }
 
     #[test]
