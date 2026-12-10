@@ -11,7 +11,14 @@ use rand::rngs::StdRng;
 use rand::Rng;
 
 const COMMENT_USERS: &[&str] = &["alice", "bob", "deploy", "ci", "root", "dev", "ops", "git"];
-const COMMENT_HOSTS: &[&str] = &["laptop", "build-01", "bastion", "workstation", "runner", "mac"];
+const COMMENT_HOSTS: &[&str] = &[
+    "laptop",
+    "build-01",
+    "bastion",
+    "workstation",
+    "runner",
+    "mac",
+];
 
 /// Kinds `ssh.invalid` picks from; `ssh.invalid(kind)` asks for one.
 pub const INVALID_KINDS: &[&str] = &[
@@ -169,8 +176,13 @@ fn invalid(kind: &str, rng: &mut StdRng) -> String {
         }
         "typo" => {
             let blob = ed25519_blob(rng);
-            let prefix = ["ssh-ed2551", "ssh_ed25519", "ed25519", "rsa-ssh", "ssh-rsa2"]
-                [rng.gen_range(0..5)];
+            let prefix = [
+                "ssh-ed2551",
+                "ssh_ed25519",
+                "ed25519",
+                "rsa-ssh",
+                "ssh-rsa2",
+            ][rng.gen_range(0..5)];
             line(prefix, &blob, rng)
         }
         "no_prefix" => STANDARD.encode(ed25519_blob(rng)),
@@ -229,7 +241,11 @@ fn invalid(kind: &str, rng: &mut StdRng) -> String {
                 let i = rng.gen_range(12..b64.len());
                 b64[i] = ['!', '*', '-', '_', '$'][rng.gen_range(0..5)];
             }
-            format!("ssh-ed25519 {} {}", b64.into_iter().collect::<String>(), comment(rng))
+            format!(
+                "ssh-ed25519 {} {}",
+                b64.into_iter().collect::<String>(),
+                comment(rng)
+            )
         }
         "line_break" => {
             let full = rsa_line(2048, rng);
@@ -317,9 +333,13 @@ mod tests {
             let mut p = 0;
             let mut fields = Vec::new();
             while p < blob.len() {
-                let Some(len) = blob.get(p..p + 4) else { return false };
+                let Some(len) = blob.get(p..p + 4) else {
+                    return false;
+                };
                 let len = u32::from_be_bytes(len.try_into().unwrap()) as usize;
-                let Some(field) = blob.get(p + 4..p + 4 + len) else { return false };
+                let Some(field) = blob.get(p + 4..p + 4 + len) else {
+                    return false;
+                };
                 fields.push(field);
                 p += 4 + len;
             }
