@@ -96,12 +96,12 @@ function derLength(n: number): number[] {
   return [0x80 | out.length, ...out];
 }
 
-function tlv(tag: number, content: Uint8Array | number[]): Uint8Array {
+export function tlv(tag: number, content: Uint8Array | number[]): Uint8Array {
   const body = content instanceof Uint8Array ? Array.from(content) : content;
   return new Uint8Array([tag, ...derLength(body.length), ...body]);
 }
 
-function concat(...parts: Uint8Array[]): Uint8Array {
+export function concat(...parts: Uint8Array[]): Uint8Array {
   const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
   let o = 0;
   for (const p of parts) {
@@ -111,14 +111,14 @@ function concat(...parts: Uint8Array[]): Uint8Array {
   return out;
 }
 
-interface Tlv {
+export interface Tlv {
   tag: number;
   start: number; // first content byte
   end: number; // one past last content byte
   full: Uint8Array; // tag + length + content
 }
 
-function readTlv(bytes: Uint8Array, offset: number): Tlv {
+export function readTlv(bytes: Uint8Array, offset: number): Tlv {
   const tag = bytes[offset];
   let len = bytes[offset + 1];
   let p = offset + 2;
@@ -135,7 +135,7 @@ function readTlv(bytes: Uint8Array, offset: number): Tlv {
   return { tag, start: p, end, full: bytes.slice(offset, end) };
 }
 
-function children(bytes: Uint8Array, parent: Tlv): Tlv[] {
+export function children(bytes: Uint8Array, parent: Tlv): Tlv[] {
   const out: Tlv[] = [];
   let p = parent.start;
   while (p < parent.end) {

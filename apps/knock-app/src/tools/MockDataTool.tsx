@@ -13,9 +13,13 @@ type Kind =
   | "ipv4"
   | "company"
   | "user"
+  | "ssh"
+  | "ssh_invalid"
   | "template";
 
-const KINDS: Kind[] = ["name", "email", "address", "phone", "uuid", "lorem", "ipv4", "company", "user", "template"];
+const KINDS: Kind[] = ["name", "email", "address", "phone", "uuid", "lorem", "ipv4", "company", "user", "ssh", "ssh_invalid", "template"];
+
+const KIND_LABEL: Partial<Record<Kind, string>> = { ssh: "SSH key", ssh_invalid: "invalid SSH key" };
 
 // Same token engine the mock server uses, so what you see here is what endpoints return.
 const TEMPLATES: Record<Exclude<Kind, "template">, string> = {
@@ -27,6 +31,9 @@ const TEMPLATES: Record<Exclude<Kind, "template">, string> = {
   lorem: "{{lorem.sentence}}",
   ipv4: "{{internet.ipv4}}",
   company: "{{company.name}}",
+  ssh: "{{ssh.key}}",
+  // Some invalid keys span several lines, so keep each one inside a JSON string.
+  ssh_invalid: '{ "key": "{{ssh.invalid}}" }',
   user: '{\n  "id": "{{uuid}}",\n  "name": "{{name.full}}",\n  "email": "{{internet.email}}",\n  "username": "{{internet.username}}",\n  "password": "{{string.password(16)}}",\n  "createdAt": "{{date.past(90)}}"\n}',
 };
 
@@ -86,7 +93,7 @@ export function MockDataTool() {
       <div className="tools-tabs tools-tabs-wrap">
         {KINDS.map((k) => (
           <button key={k} className={kind === k ? "active" : ""} onClick={() => setKind(k)}>
-            {t(k)}
+            {t(KIND_LABEL[k] ?? k)}
           </button>
         ))}
       </div>

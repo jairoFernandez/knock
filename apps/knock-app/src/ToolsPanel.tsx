@@ -21,6 +21,8 @@ import { GraphqlTool } from "./tools/GraphqlTool";
 import { JwkTool } from "./tools/JwkTool";
 import { JwtTool } from "./tools/JwtTool";
 import { KeyPairTool } from "./tools/KeyPairTool";
+import { PqcTool } from "./tools/PqcTool";
+import { QuantumAuditTool } from "./tools/QuantumAuditTool";
 import { SecurityHeadersTool } from "./tools/SecurityHeadersTool";
 import { SecretScanTool } from "./tools/SecretScanTool";
 import { TotpTool } from "./tools/TotpTool";
@@ -101,6 +103,8 @@ export function ToolsPanel({ tool, onClose, onNavigate }: Props) {
         {tool === "gql" && <GraphqlTool />}
         {tool === "jwk" && <JwkTool />}
         {tool === "keypair" && <KeyPairTool />}
+        {tool === "pqc" && <PqcTool />}
+        {tool === "pqaudit" && <QuantumAuditTool />}
         {tool === "secheaders" && <SecurityHeadersTool />}
         {tool === "secrets" && <SecretScanTool />}
         {tool === "totp" && <TotpTool />}

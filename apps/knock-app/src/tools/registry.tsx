@@ -22,6 +22,8 @@ import { SecretScanTool } from "./SecretScanTool";
 import { TotpTool } from "./TotpTool";
 import { PasswordTool } from "./PasswordTool";
 import { KeyPairTool } from "./KeyPairTool";
+import { PqcTool } from "./PqcTool";
+import { QuantumAuditTool } from "./QuantumAuditTool";
 
 export type ToolKey =
   | "dashboard"
@@ -48,6 +50,8 @@ export type ToolKey =
   | "gql"
   | "jwk"
   | "keypair"
+  | "pqc"
+  | "pqaudit"
   | "secheaders"
   | "secrets"
   | "totp"
@@ -159,6 +163,15 @@ export const TOOLS: ToolDef[] = [
       "Generate RSA (2048/3072/4096), EC (P-256/384/521) or Ed25519 key pairs with WebCrypto. Outputs PEM (SPKI/PKCS#8), JWK and a ready-to-publish JWKS with an RFC 7638 kid. Nothing is saved.",
     Component: KeyPairTool,
   },
+  {
+    key: "pqc",
+    title: "Post-quantum crypto",
+    short: "PQ",
+    group: "crypto",
+    description:
+      "Generate ML-KEM (FIPS 203), X-Wing, ML-DSA (FIPS 204) and SLH-DSA (FIPS 205) key pairs. Exports SPKI public keys and seed-only PKCS#8 private keys that OpenSSL 3.5+ reads, encapsulates shared secrets, signs and verifies, and compares sizes with X25519, Ed25519, ECDSA and RSA. Nothing is saved.",
+    Component: PqcTool,
+  },
 
   {
     key: "secheaders",
@@ -177,6 +190,15 @@ export const TOOLS: ToolDef[] = [
     description:
       "Find leaked credentials in pasted text, logs or config: AWS, GitHub, GitLab, Slack, Stripe, Google, OpenAI, Anthropic, SendGrid, Twilio, npm, Azure, private keys, JWTs, credentials in URLs, plus high-entropy values assigned to secret-looking names. Shows line/column and redacts matches. Input is never saved.",
     Component: SecretScanTool,
+  },
+  {
+    key: "pqaudit",
+    title: "Quantum readiness",
+    short: "QR",
+    group: "security",
+    description:
+      "Paste certificates, keys (PEM, OpenSSH), SSH public keys, JWTs, JWKS, `ssh -Q kex` output, sshd_config or TLS group/cipher lists and see which algorithms a quantum computer breaks (RSA, ECDH, ECDSA, EdDSA, DH), which are weakened (AES-128) and which are post-quantum or hybrid (ML-KEM, X25519MLKEM768, ML-DSA, SLH-DSA). Never saved.",
+    Component: QuantumAuditTool,
   },
   {
     key: "totp",

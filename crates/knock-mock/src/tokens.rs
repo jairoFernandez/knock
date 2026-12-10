@@ -130,6 +130,21 @@ pub const CATALOG: &[TokenInfo] = &[
     t("Dates", "date.past(30)", "N days ago"),
     t("Dates", "date.future(30)", "N days from now"),
     t("Misc", "pick:red,green,blue", "One of the listed values"),
+    t("SSH keys", "ssh.key", "Public key: ed25519, rsa or ecdsa"),
+    t("SSH keys", "ssh.ed25519", "ssh-ed25519 public key"),
+    t("SSH keys", "ssh.rsa(2048)", "ssh-rsa public key (1024–4096 bits)"),
+    t("SSH keys", "ssh.ecdsa", "ecdsa-sha2-nistp256 public key"),
+    t("SSH keys", "ssh.fingerprint", "SHA256:… key fingerprint"),
+    t(
+        "SSH keys",
+        "ssh.invalid",
+        "Malformed key, random kind (for validation tests)",
+    ),
+    t(
+        "SSH keys",
+        "ssh.invalid(mismatch)",
+        "One kind: dss, typo, no_prefix, private, pem, ssh2, truncated, mismatch, bad_base64, line_break, empty_blob",
+    ),
 ];
 
 const LOWER: &str = "abcdefghijklmnopqrstuvwxyz";
@@ -326,6 +341,11 @@ fn resolve(token: &str, env: &mut Env) -> Value {
             let words: Vec<String> = Words(lo..hi + 1).fake_with_rng(rng);
             Value::String(words.join(" "))
         }
+
+        ("ssh", m) => match crate::ssh::token(m, arg, rng) {
+            Some(s) => Value::String(s),
+            None => literal(),
+        },
 
         ("string", m) => match string_token(m, arg, rng) {
             Some(s) => Value::String(s),

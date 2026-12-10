@@ -18,6 +18,8 @@ rand = { workspace = true }
 regex = { workspace = true }
 fake = { version = "2.9", features = ["derive", "chrono"] }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
+ed25519-dalek = { version = "3", default-features = false }
+p256 = { version = "0.14", default-features = false, features = ["arithmetic", "alloc"] }
 
 [dev-dependencies]
 reqwest = { workspace = true }

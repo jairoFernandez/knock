@@ -5322,6 +5322,7 @@ textarea {
 .sec-medium { color: var(--warn); background: color-mix(in srgb, var(--warn) 18%, transparent); }
 .sec-low { color: var(--info); background: color-mix(in srgb, var(--info) 16%, transparent); }
 .sec-info { color: var(--text-dim); background: var(--overlay-2); }
+.sec-pq { color: var(--ok); background: color-mix(in srgb, var(--ok) 16%, transparent); }
 .sec-findings {
   list-style: none;
   margin: 0;
@@ -5341,6 +5342,8 @@ textarea {
 .sec-border-medium { border-left-color: var(--warn); }
 .sec-border-low { border-left-color: var(--info); }
 .sec-border-info { border-left-color: var(--border-strong); }
+.sec-border-pq { border-left-color: var(--ok); }
+.sec-dim-row td { color: var(--text-faint); }
 .sec-finding-head {
   display: flex;
   align-items: center;
