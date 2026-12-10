@@ -160,7 +160,7 @@ export const TOOLS: ToolDef[] = [
     short: "KP",
     group: "crypto",
     description:
-      "Generate RSA (2048/3072/4096), EC (P-256/384/521) or Ed25519 key pairs with WebCrypto. Outputs PEM (SPKI/PKCS#8), JWK and a ready-to-publish JWKS with an RFC 7638 kid. Nothing is saved.",
+      "Generate RSA (2048/3072/4096), EC (P-256/384/521) or Ed25519 key pairs with WebCrypto. Outputs SSH keys (ssh-rsa, ssh-ed25519, ecdsa-sha2-nistp256… and OpenSSH private key), PEM (SPKI/PKCS#8), JWK and a ready-to-publish JWKS with an RFC 7638 kid. Nothing is saved.",
     Component: KeyPairTool,
   },
   {
@@ -297,7 +297,7 @@ export const TOOLS: ToolDef[] = [
     short: "MK",
     group: "generation",
     description:
-      "Batch generate fake names, emails, addresses, phones, UUIDs, lorem text, IPv4, companies or whole user objects — or write your own template with the same {{tokens}} the mock server uses (repeat lists, strings, passwords, dates).",
+      "Batch generate fake names, emails, addresses, phones, UUIDs, lorem text, IPv4, companies, SSH keys (valid or malformed) or whole user objects — or write your own template with the same {{tokens}} the mock server uses (repeat lists, strings, passwords, dates).",
     Component: MockDataTool,
   },
   {
