@@ -2746,7 +2746,7 @@ dependencies = [
 
 [[package]]
 name = "knock-app"
-version = "0.0.35"
+version = "0.0.36"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -2777,7 +2777,7 @@ dependencies = [
 
 [[package]]
 name = "knock-cli"
-version = "0.0.35"
+version = "0.0.36"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -2796,7 +2796,7 @@ dependencies = [
 
 [[package]]
 name = "knock-core"
-version = "0.0.35"
+version = "0.0.36"
 dependencies = [
  "aes-gcm",
  "anyhow",
@@ -2828,7 +2828,7 @@ dependencies = [
 
 [[package]]
 name = "knock-mock"
-version = "0.0.35"
+version = "0.0.36"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -2848,7 +2848,7 @@ dependencies = [
 
 [[package]]
 name = "knock-mock-adapter"
-version = "0.0.35"
+version = "0.0.36"
 dependencies = [
  "anyhow",
  "indexmap 2.14.2",
