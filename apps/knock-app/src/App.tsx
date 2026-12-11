@@ -21,6 +21,7 @@ import { FileBrowser } from "./FileBrowser";
 import { GitPanel } from "./GitPanel";
 import { KubeconfigsView } from "./KubeconfigsView";
 import { NotesView } from "./NotesView";
+import { TrainView } from "./training/TrainView";
 import { WindowControls, detectIsMac } from "./WindowControls";
 import { Splitter } from "./Splitter";
 import { usePersistedNumber, usePersistedString, useConfirm } from "./hooks";
@@ -678,6 +679,8 @@ export function App() {
           />
         ) : globalMode === "notes" ? (
           <NotesView workspaceRoot={null} confirm={confirm} />
+        ) : globalMode === "train" ? (
+          <TrainView />
         ) : (
           <Dashboard
             onOpen={(root) => openWorkspaceAt(root, "primary")}

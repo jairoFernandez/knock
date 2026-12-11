@@ -23,6 +23,7 @@ pub mod report;
 pub mod resolver;
 pub mod runner;
 pub mod secrets;
+pub mod training;
 pub mod updates;
 pub mod workspace;
 

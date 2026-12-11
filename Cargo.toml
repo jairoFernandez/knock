@@ -28,3 +28,4 @@ argon2 = "0.5"
 rand = "0.8"
 zeroize = { version = "1", features = ["derive"] }
 rpassword = "7"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }

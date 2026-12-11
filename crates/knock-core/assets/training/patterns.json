@@ -1,0 +1,86 @@
+[
+ {
+  "id": "arrays-hashing",
+  "label": "Arrays & Hashing",
+  "description": "Trade memory for time: a lookup table turns a scan into O(1).",
+  "icon": "symbol-array"
+ },
+ {
+  "id": "two-pointers",
+  "label": "Two Pointers",
+  "description": "Converging or trailing indices that avoid a nested loop.",
+  "icon": "arrow-both"
+ },
+ {
+  "id": "sliding-window",
+  "label": "Sliding Window",
+  "description": "A range that grows and shrinks, so each element is visited once.",
+  "icon": "window"
+ },
+ {
+  "id": "stack",
+  "label": "Stack",
+  "description": "When the most recent unresolved item is the one that matters.",
+  "icon": "layers"
+ },
+ {
+  "id": "binary-search",
+  "label": "Binary Search",
+  "description": "Halve the search space — on values, or on the answer itself.",
+  "icon": "search"
+ },
+ {
+  "id": "linked-list",
+  "label": "Linked List",
+  "description": "Pointer surgery: reversal, cycle detection, fast/slow runners.",
+  "icon": "link"
+ },
+ {
+  "id": "trees",
+  "label": "Trees",
+  "description": "Traversal order is the algorithm: pre/in/post and level-order.",
+  "icon": "type-hierarchy"
+ },
+ {
+  "id": "heap",
+  "label": "Heap / Priority Queue",
+  "description": "When you need the k-th or the running extreme, not a full sort.",
+  "icon": "graph"
+ },
+ {
+  "id": "backtracking",
+  "label": "Backtracking",
+  "description": "Enumerate choices, undo, recurse — subsets, permutations, N-queens.",
+  "icon": "git-branch"
+ },
+ {
+  "id": "graphs",
+  "label": "Graphs",
+  "description": "BFS for shortest hops, DFS for reachability, union-find for groups.",
+  "icon": "circuit-board"
+ },
+ {
+  "id": "dynamic-programming",
+  "label": "Dynamic Programming",
+  "description": "Overlapping subproblems: define the state, then the transition.",
+  "icon": "table"
+ },
+ {
+  "id": "intervals",
+  "label": "Intervals",
+  "description": "Sort by an endpoint, then sweep — merging, overlap, scheduling.",
+  "icon": "kebab-horizontal"
+ },
+ {
+  "id": "greedy",
+  "label": "Greedy",
+  "description": "A locally optimal choice that provably stays optimal.",
+  "icon": "zap"
+ },
+ {
+  "id": "design",
+  "label": "Design",
+  "description": "Build a data structure to a contract, with complexity guarantees.",
+  "icon": "tools"
+ }
+]

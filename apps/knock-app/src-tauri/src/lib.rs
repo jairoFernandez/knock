@@ -9,6 +9,7 @@ mod openapi_cmd;
 mod recents;
 mod shell_integration;
 mod terminal_cmd;
+mod training_cmd;
 mod updates_cmd;
 
 use std::time::{Duration, SystemTime};
@@ -120,6 +121,15 @@ pub fn run() {
             terminal_cmd::terminal_write,
             terminal_cmd::terminal_resize,
             terminal_cmd::terminal_kill,
+            training_cmd::training_overview,
+            training_cmd::training_exercise,
+            training_cmd::training_record_session,
+            training_cmd::training_settings_set,
+            training_cmd::training_lessons,
+            training_cmd::training_lesson,
+            training_cmd::training_lesson_categories,
+            training_cmd::training_clear_history,
+            training_cmd::training_store_dir,
             updates_cmd::check_update,
             updates_cmd::download_app_update,
             updates_cmd::apply_app_update,

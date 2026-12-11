@@ -2803,6 +2803,7 @@ dependencies = [
  "argon2",
  "assert_fs",
  "base64 0.22.1",
+ "chrono",
  "dirs 5.0.1",
  "flate2",
  "indexmap 2.14.2",

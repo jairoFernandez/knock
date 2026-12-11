@@ -5,6 +5,7 @@ import { CORE } from "./core";
 import { KUBE } from "./kube";
 import { NOTES } from "./notes";
 import { TOOLS } from "./tools";
+import { TRAIN } from "./train";
 import { WORKSPACE } from "./workspace";
 
 export const ES: Record<string, string> = {
@@ -13,4 +14,5 @@ export const ES: Record<string, string> = {
   ...KUBE,
   ...NOTES,
   ...TOOLS,
+  ...TRAIN,
 };

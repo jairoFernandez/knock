@@ -1,0 +1,86 @@
+[
+ {
+  "id": "concepts",
+  "label": "Concepts",
+  "description": "The vocabulary everything else is described in: cost, recursion, invariants.",
+  "icon": "lightbulb"
+ },
+ {
+  "id": "data-structures",
+  "label": "Data Structures",
+  "description": "What each container makes cheap, and what it makes expensive.",
+  "icon": "symbol-structure"
+ },
+ {
+  "id": "sorting",
+  "label": "Sorting",
+  "description": "Ordering by comparison and by counting — and why the bound differs.",
+  "icon": "sort-precedence"
+ },
+ {
+  "id": "searching",
+  "label": "Searching",
+  "description": "Finding an element by scanning, halving, or jumping.",
+  "icon": "search"
+ },
+ {
+  "id": "graphs",
+  "label": "Graphs",
+  "description": "Traversal, shortest paths, spanning trees, ordering by dependency.",
+  "icon": "circuit-board"
+ },
+ {
+  "id": "dynamic-programming",
+  "label": "Dynamic Programming",
+  "description": "Reusing overlapping subproblems instead of recomputing them.",
+  "icon": "table"
+ },
+ {
+  "id": "backtracking",
+  "label": "Backtracking",
+  "description": "Search a decision tree, abandoning branches that cannot work.",
+  "icon": "git-branch"
+ },
+ {
+  "id": "divide-and-conquer",
+  "label": "Divide & Conquer",
+  "description": "Split until trivial, solve, combine.",
+  "icon": "split-horizontal"
+ },
+ {
+  "id": "math",
+  "label": "Math",
+  "description": "Number theory that shows up in problems: sieves, gcd, modular arithmetic.",
+  "icon": "symbol-operator"
+ },
+ {
+  "id": "retrieval",
+  "label": "Retrieval & RAG",
+  "description": "Feeding a language model facts it was not trained on: what to fetch, and when to trust it.",
+  "icon": "search-fuzzy"
+ },
+ {
+  "id": "foundations",
+  "label": "Learn This First",
+  "description": "The layer underneath each fashionable tool — what the abstraction is hiding, and why skipping it leaves you unable to debug the thing you adopted.",
+  "icon": "layers"
+ },
+ {
+  "id": "ai-engineering",
+  "label": "AI Engineering",
+  "description": "Building products on models you did not train: prompts, context, evaluation and cost.",
+  "icon": "rocket"
+ },
+ {
+  "id": "ml-engineering",
+  "label": "ML Engineering",
+  "description": "Training and serving models: data, features, the training loop, and what happens after deploy.",
+  "icon": "beaker"
+ },
+ {
+  "id": "compression",
+  "label": "Compression",
+  "description": "Spending computation to buy space: runs, dictionaries, entropy coding.",
+  "icon": "archive"
+ }
+]

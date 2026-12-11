@@ -4,7 +4,7 @@ import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } 
 import { CSS } from "@dnd-kit/utilities";
 import { t } from "./i18n";
 
-export type GlobalRailMode = "requests" | "kube" | "notes";
+export type GlobalRailMode = "requests" | "kube" | "notes" | "train";
 export type ProjectRailMode = "workspace" | "files" | "git" | "mock" | "notes";
 
 // Kept for backward compat; some legacy code may import it.
@@ -77,10 +77,31 @@ const NOTES_ICON = (
   </svg>
 );
 
+const TRAIN_ICON = (
+  <svg width="18" height="18" viewBox="0 0 20 20" fill="none">
+    <path
+      d="M7 4.5 3 10l4 5.5"
+      stroke="currentColor"
+      strokeWidth="1.4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <path
+      d="M13 4.5 17 10l-4 5.5"
+      stroke="currentColor"
+      strokeWidth="1.4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <path d="M11 3.5 9 16.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+  </svg>
+);
+
 const GLOBAL_ITEMS: { mode: GlobalRailMode; label: string; icon: JSX.Element }[] = [
   { mode: "requests", label: "Requests", icon: REQUESTS_ICON },
   { mode: "kube", label: "Kubeconfigs", icon: KUBE_ICON },
   { mode: "notes", label: "Notes", icon: NOTES_ICON },
+  { mode: "train", label: "Train", icon: TRAIN_ICON },
 ];
 
 const MOCK_ICON = (
