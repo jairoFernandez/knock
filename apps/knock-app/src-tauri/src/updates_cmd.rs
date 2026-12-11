@@ -1,7 +1,7 @@
 use knock_core::updates;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 use tauri::{AppHandle, Emitter};
 
 #[derive(Serialize)]
@@ -41,6 +41,14 @@ pub struct AppliedUpdate {
 }
 
 pub const DOWNLOAD_PROGRESS_EVENT: &str = "update://download-progress";
+pub const STATUS_EVENT: &str = "update://status";
+
+/// How often the watcher asks GitHub, and how soon it retries after a failure.
+const DEFAULT_POLL_SECS: u64 = 30 * 60;
+const RETRY_SECS: u64 = 5 * 60;
+/// Wall-clock is re-read this often, so a machine that slept through its turn
+/// checks right after it wakes instead of waiting out the remaining timer.
+const TICK: Duration = Duration::from_secs(60);
 
 fn repo() -> String {
     std::env::var("KNOCK_REPO").unwrap_or_else(|_| updates::DEFAULT_REPO.to_string())
@@ -56,15 +64,17 @@ fn err_to_string<E: std::fmt::Display>(e: E) -> String {
 
 #[tauri::command]
 pub async fn check_update(refresh: bool) -> Result<UpdateStatus, String> {
+    status_now(refresh).await.map_err(err_to_string)
+}
+
+async fn status_now(refresh: bool) -> anyhow::Result<UpdateStatus> {
     let repo = repo();
     let release = if refresh {
-        let r = updates::fetch_latest(&repo).await.map_err(err_to_string)?;
+        let r = updates::fetch_latest(&repo).await?;
         let _ = updates::save_cache(&r);
         r
     } else {
-        updates::fetch_latest_cached(&repo, false)
-            .await
-            .map_err(err_to_string)?
+        updates::fetch_latest_cached(&repo, false).await?
     };
     let current = current_version();
     let newer = updates::is_newer(&current, &release.version);
@@ -76,6 +86,47 @@ pub async fn check_update(refresh: bool) -> Result<UpdateStatus, String> {
         published_at: release.published_at,
         body: release.body,
     })
+}
+
+fn poll_interval() -> Duration {
+    let secs = std::env::var("KNOCK_UPDATE_POLL_SECS")
+        .ok()
+        .and_then(|v| v.parse::<u64>().ok())
+        .filter(|v| *v >= 60)
+        .unwrap_or(DEFAULT_POLL_SECS);
+    Duration::from_secs(secs)
+}
+
+/// Poll GitHub for the whole life of the process and push every change to the
+/// UI. A timer inside the webview is throttled while the window is in the
+/// background and does not run at all while the machine sleeps, so a long
+/// session used to learn about a release only on the next launch.
+pub fn start_update_watcher(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        // The UI checks once itself when it mounts; start counting from there.
+        let mut last_check = SystemTime::now();
+        let mut wait = poll_interval();
+        let mut last_seen: Option<String> = None;
+        loop {
+            tokio::time::sleep(TICK).await;
+            if last_check.elapsed().unwrap_or(Duration::ZERO) < wait {
+                continue;
+            }
+            last_check = SystemTime::now();
+            match status_now(true).await {
+                Ok(status) => {
+                    wait = poll_interval();
+                    if last_seen.as_deref() != Some(status.latest.as_str()) {
+                        last_seen = Some(status.latest.clone());
+                        let _ = app.emit(STATUS_EVENT, &status);
+                    }
+                }
+                // Offline, rate-limited or GitHub having a bad day: come back
+                // sooner than a full interval, but do not hammer it.
+                Err(_) => wait = Duration::from_secs(RETRY_SECS).min(poll_interval()),
+            }
+        }
+    });
 }
 
 fn asset_kind(name: &str) -> &'static str {

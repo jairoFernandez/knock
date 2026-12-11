@@ -104,6 +104,11 @@ interface DownloadProgress {
 }
 
 const DOWNLOAD_PROGRESS_EVENT = "update://download-progress";
+const UPDATE_STATUS_EVENT = "update://status";
+/** Fallback poll; the backend watcher is what really keeps this current. */
+const UPDATE_POLL_MS = 30 * 60 * 1000;
+/** Floor between two checks, so focusing the window repeatedly costs nothing. */
+const UPDATE_MIN_GAP_MS = 5 * 60 * 1000;
 
 function UpdateBadge() {
   const [status, setStatus] = useState<UpdateStatus | null>(null);
@@ -119,7 +124,14 @@ function UpdateBadge() {
 
   useEffect(() => {
     let cancelled = false;
+    let unlisten: UnlistenFn | undefined;
+    let lastCheck = 0;
+
     async function check(refresh: boolean) {
+      // A download or install in flight owns the badge: a poll landing in the
+      // middle of it would overwrite what the user is watching.
+      if (running.current) return;
+      lastCheck = Date.now();
       try {
         const s = await invoke<UpdateStatus>("check_update", { refresh });
         if (!cancelled) setStatus(s);
@@ -127,11 +139,36 @@ function UpdateBadge() {
         console.error("check_update failed", e);
       }
     }
-    check(true);
-    const id = setInterval(() => check(true), 6 * 60 * 60 * 1000);
+
+    // Coming back to the window, or back online, is the moment a stale badge
+    // is actually looked at — and the moment a throttled timer has just
+    // skipped its turn.
+    function checkIfStale() {
+      if (document.visibilityState === "hidden") return;
+      if (Date.now() - lastCheck < UPDATE_MIN_GAP_MS) return;
+      void check(true);
+    }
+
+    void check(true);
+    listen<UpdateStatus>(UPDATE_STATUS_EVENT, (ev) => {
+      lastCheck = Date.now();
+      if (!cancelled && !running.current) setStatus(ev.payload);
+    }).then((fn) => {
+      if (cancelled) fn();
+      else unlisten = fn;
+    });
+
+    const id = setInterval(checkIfStale, UPDATE_POLL_MS);
+    window.addEventListener("focus", checkIfStale);
+    window.addEventListener("online", checkIfStale);
+    document.addEventListener("visibilitychange", checkIfStale);
     return () => {
       cancelled = true;
       clearInterval(id);
+      window.removeEventListener("focus", checkIfStale);
+      window.removeEventListener("online", checkIfStale);
+      document.removeEventListener("visibilitychange", checkIfStale);
+      unlisten?.();
     };
   }, []);
 

@@ -27,6 +27,7 @@ pub fn run() {
         .manage(MockState::default())
         .setup(|app| {
             sweep_stale_tmp_files();
+            updates_cmd::start_update_watcher(app.handle().clone());
             #[cfg(target_os = "macos")]
             if let Some(win) = app.get_webview_window("main") {
                 use tauri::TitleBarStyle;
