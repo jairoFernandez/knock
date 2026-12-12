@@ -9,5 +9,5 @@
     "rootDir": ".",
     "noEmit": false
   },
-  "include": ["src/terminalClickRange.ts", "src/terminalBlocks.ts", "src/notesModel.ts", "src/noteRefs.ts", "src/notesMarkdown.ts", "src/notesGraph.ts", "src/notesFormat.ts", "src/terminalInput.ts", "src/terminalLayout.ts", "src/stargazers.ts", "src/security/*.ts", "src/security/pq/*.ts", "src/training/typingTarget.ts", "src/training/metrics.ts", "src/training/highlight.ts"]
+  "include": ["src/terminalClickRange.ts", "src/terminalBlocks.ts", "src/notesModel.ts", "src/noteRefs.ts", "src/notesMarkdown.ts", "src/notesGraph.ts", "src/notesFormat.ts", "src/terminalInput.ts", "src/terminalLayout.ts", "src/stargazers.ts", "src/security/*.ts", "src/security/pq/*.ts", "src/training/typingTarget.ts", "src/training/metrics.ts", "src/training/highlight.ts", "src/training/suggestion.ts", "src/training/types.ts"]
 }

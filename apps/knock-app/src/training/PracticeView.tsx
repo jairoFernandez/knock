@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import DOMPurify from "dompurify";
 import { CodeBlock } from "./CodeBlock";
 import { CodeInput } from "./CodeInput";
+import { CoachPane } from "./CoachPane";
 import { highlight, splitHighlighted } from "./highlight";
 import { markdownToHtml } from "../notesMarkdown";
 import { t } from "../i18n";
@@ -19,6 +20,7 @@ import {
   recordTyped,
   type Metrics,
 } from "./metrics";
+import { accept, IDLE_MS, isRedundant, isStale, shouldSuggest } from "./suggestion";
 import { displayChar, judge, progress, syncedOffset } from "./typingTarget";
 import {
   DIFFICULTY_BADGE,
@@ -32,6 +34,8 @@ import {
 interface Props {
   exercise: Exercise;
   mode: Mode;
+  /** The locale the coach answers in. */
+  locale?: string;
   onFinish: (result: { metrics: Metrics; startedAt: number; durationMs: number }) => void;
   onExit: () => void;
 }
@@ -46,15 +50,18 @@ interface Props {
  * did not approve, and recovering from that is what made this hard in an
  * editor we did not own.
  *
- * In `blind` and `tdd` there is nothing to judge — the point is recall, or
- * passing the tests — so a real editor is the honest surface. Paste stays
- * blocked in every mode: the whole idea is that you type it.
+ * In `blind`, `tdd` and `assisted` there is nothing to judge — the point is
+ * recall, passing the tests, or writing it with help — so a real editor is the
+ * honest surface. Paste stays blocked in every mode: the whole idea is that you
+ * type it.
  */
-export function PracticeView({ exercise, mode, onFinish, onExit }: Props) {
+export function PracticeView({ exercise, mode, locale, onFinish, onExit }: Props) {
   const gated = mode === "typing-target";
-  // TDD starts from the scaffold the exercise ships: the tests are the
-  // statement, and an empty buffer would hide the signature they call.
-  const [typed, setTyped] = useState(mode === "tdd" ? exercise.starter : "");
+  // TDD and assisted start from the scaffold the exercise ships: the tests are
+  // the statement, and an empty buffer would hide the signature they call.
+  const [typed, setTyped] = useState(
+    mode === "tdd" || mode === "assisted" ? exercise.starter : "",
+  );
   const [metrics, setMetrics] = useState<Metrics>(emptyMetrics);
   const [startedAt] = useState(() => Date.now());
   const [elapsed, setElapsed] = useState(0);
@@ -65,6 +72,8 @@ export function PracticeView({ exercise, mode, onFinish, onExit }: Props) {
   const [run, setRun] = useState<TestRun | null>(null);
   const [runningTests, setRunningTests] = useState(false);
   const [tool, setTool] = useState<Toolchain | null>(null);
+  const [ghost, setGhost] = useState<string | null>(null);
+  const [coachOpen, setCoachOpen] = useState(false);
   const lastKeyAt = useRef<number | null>(null);
   const surfaceRef = useRef<HTMLDivElement>(null);
   const areaRef = useRef<HTMLTextAreaElement>(null);
@@ -102,6 +111,36 @@ export function PracticeView({ exercise, mode, onFinish, onExit }: Props) {
       cancelled = true;
     };
   }, [exercise.language]);
+
+  // Assisted mode asks the model for the next line once the typing stops. The
+  // delay is long on purpose: a suggestion that races ahead of fluent typing is
+  // noise, and every request costs seconds of a local model's time.
+  useEffect(() => {
+    if (mode !== "assisted") return;
+    setGhost(null);
+    const askedAbout = typed;
+    const timer = window.setTimeout(() => {
+      const caret = areaRef.current?.selectionStart ?? askedAbout.length;
+      if (!shouldSuggest(mode, askedAbout, caret)) return;
+      void api
+        .suggest(
+          {
+            problemId: exercise.problemId,
+            language: exercise.language,
+            locale: exercise.locale,
+          },
+          askedAbout,
+        )
+        .then((got) => {
+          // The user has almost certainly typed on while the model thought.
+          if (!got || isStale(askedAbout, areaRef.current?.value ?? askedAbout)) return;
+          if (isRedundant(askedAbout, got)) return;
+          setGhost(got);
+        })
+        .catch(() => undefined);
+    }, IDLE_MS);
+    return () => window.clearTimeout(timer);
+  }, [mode, typed, exercise.problemId, exercise.language, exercise.locale]);
 
   const flashRejected = useCallback((expected: string) => {
     setRejected(expected);
@@ -174,6 +213,23 @@ export function PracticeView({ exercise, mode, onFinish, onExit }: Props) {
   }
 
   function onFreeKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
+    if (ghost && e.key === "Escape") {
+      e.preventDefault();
+      setGhost(null);
+      return;
+    }
+    if (ghost && e.key === "Tab") {
+      // Taking the model's line is help, and help is counted: the record says
+      // how much of the session was yours.
+      e.preventDefault();
+      const area = e.currentTarget;
+      const { next, caret } = accept(typed, ghost);
+      setTyped(next);
+      setGhost(null);
+      setMetrics((m) => recordHint(m));
+      requestAnimationFrame(() => area.setSelectionRange(caret, caret));
+      return;
+    }
     if (e.key !== "Tab") return;
     // A trainer that moves focus on Tab is unusable for Python.
     e.preventDefault();
@@ -312,6 +368,13 @@ export function PracticeView({ exercise, mode, onFinish, onExit }: Props) {
           >
             {runningTests ? t("running tests…") : t("Run tests")}
           </button>
+          <button
+            className={coachOpen ? "active" : ""}
+            onClick={() => setCoachOpen((v) => !v)}
+            title={t("The coach can see the statement, the solution and what you have written")}
+          >
+            {t("Coach")}
+          </button>
           <button className="primary" onClick={() => finish(done || metrics.passed)}>
             {t("Finish")}
           </button>
@@ -397,6 +460,7 @@ export function PracticeView({ exercise, mode, onFinish, onExit }: Props) {
               areaRef={areaRef}
               value={typed}
               language={exercise.language}
+              ghost={mode === "assisted" ? ghost : null}
               placeholder={t("Write the implementation…")}
               onChange={onFreeChange}
               onKeyDown={onFreeKeyDown}
@@ -435,6 +499,13 @@ export function PracticeView({ exercise, mode, onFinish, onExit }: Props) {
               </pre>
             </div>
           )}
+          {mode === "assisted" && (
+            <div className="practice-assist-note">
+              {ghost
+                ? t("Tab takes the suggestion, Escape dismisses it.")
+                : t("Pause for a moment and the model offers the next line.")}
+            </div>
+          )}
           <div className="practice-foot">
             {done ? (
               <span className="practice-done">
@@ -466,6 +537,21 @@ export function PracticeView({ exercise, mode, onFinish, onExit }: Props) {
             )}
           </div>
         </div>
+
+        {coachOpen && (
+          <div className="practice-coach">
+            <CoachPane
+              context={{
+                problemId: exercise.problemId,
+                language: exercise.language,
+                code: typed,
+                locale: locale ?? exercise.locale,
+              }}
+              subject={exercise.title}
+              onClose={() => setCoachOpen(false)}
+            />
+          </div>
+        )}
       </div>
     </div>
   );

@@ -27,6 +27,14 @@ impl Difficulty {
         }
     }
 
+    pub fn id(self) -> &'static str {
+        match self {
+            Difficulty::Easy => "easy",
+            Difficulty::Medium => "medium",
+            Difficulty::Hard => "hard",
+        }
+    }
+
     /// The one-letter badge the catalogue shows.
     pub fn badge(self) -> &'static str {
         match self {

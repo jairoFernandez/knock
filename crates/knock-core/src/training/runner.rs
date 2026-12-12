@@ -139,8 +139,14 @@ pub struct Materialized {
 /// the reveal, and a file holding the answer next to the one being graded is
 /// an invitation.
 pub fn materialize(exercise: &Exercise, code: &str) -> Result<Materialized> {
+    materialize_in(exercise, code, &exercise_dir(exercise))
+}
+
+/// The same, into a directory of the caller's choosing: verifying a generated
+/// problem must not write over the session the user has open.
+pub fn materialize_in(exercise: &Exercise, code: &str, dir: &Path) -> Result<Materialized> {
     let a = adapter(exercise.language);
-    let dir = exercise_dir(exercise);
+    let dir = dir.to_path_buf();
     std::fs::create_dir_all(&dir).with_context(|| format!("create {}", dir.display()))?;
 
     let solution_path = dir.join((a.solution_file)(&exercise.slug));
@@ -183,8 +189,13 @@ fn scaffold(dir: &Path, language: Language) -> Result<()> {
 /// Never returns an error for a failing test: a failure is a result. It errors
 /// only when the files could not be written at all.
 pub async fn run_tests(exercise: &Exercise, code: &str) -> Result<TestRun> {
+    run_tests_in(exercise, code, &exercise_dir(exercise)).await
+}
+
+/// The same, in a directory of the caller's choosing.
+pub async fn run_tests_in(exercise: &Exercise, code: &str, dir: &Path) -> Result<TestRun> {
     let a = adapter(exercise.language);
-    let placed = materialize(exercise, code)?;
+    let placed = materialize_in(exercise, code, dir)?;
     let file = placed
         .test_path
         .file_name()

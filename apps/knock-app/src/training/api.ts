@@ -3,15 +3,22 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
   CategoryInfo,
+  CoachContext,
   Exercise,
   FinishedSession,
+  GenerateOptions,
+  GenerateReport,
   Language,
   Lesson,
+  LessonRequest,
   LessonSummary,
+  LlmConfig,
+  LlmStatus,
   Overview,
   Settings,
   TestRun,
   Toolchain,
+  Turn,
 } from "./types";
 
 export function overview(): Promise<Overview> {
@@ -74,4 +81,55 @@ export function clearHistory(): Promise<Overview> {
 
 export function storeDir(): Promise<string> {
   return invoke<string>("training_store_dir");
+}
+
+/** Whether the endpoint answers, and which model it will really use. */
+export function llmStatus(): Promise<LlmStatus> {
+  return invoke<LlmStatus>("training_llm_status");
+}
+
+export function saveLlm(config: LlmConfig): Promise<Settings> {
+  return invoke<Settings>("training_llm_set", { config });
+}
+
+/** Store an API key, or clear it with an empty string. It never comes back. */
+export function saveLlmKey(key: string): Promise<boolean> {
+  return invoke<boolean>("training_llm_key_set", { key });
+}
+
+/**
+ * Write new problems with the model. Progress arrives as `GENERATE_EVENT`
+ * events while this is in flight: on a local model it takes minutes.
+ */
+export function generateProblems(options: GenerateOptions): Promise<GenerateReport> {
+  return invoke<GenerateReport>("training_generate", { options });
+}
+
+export function generateLesson(request: LessonRequest): Promise<Lesson> {
+  return invoke<Lesson>("training_generate_lesson", { request });
+}
+
+/**
+ * Ask the coach. The answer streams as `COACH_EVENT` events tagged with
+ * `requestId`, so a reply the user has moved on from can be ignored.
+ */
+export function coachAsk(
+  requestId: string,
+  history: Turn[],
+  context: CoachContext,
+): Promise<string> {
+  return invoke<string>("training_coach_ask", { requestId, history, context });
+}
+
+/** The next line assisted mode offers, or null. */
+export function suggest(context: CoachContext, before: string): Promise<string | null> {
+  return invoke<string | null>("training_suggest", { context, before });
+}
+
+export function deleteProblem(id: string): Promise<Overview> {
+  return invoke<Overview>("training_delete_problem", { id });
+}
+
+export function deleteLesson(id: string): Promise<LessonSummary[]> {
+  return invoke<LessonSummary[]>("training_delete_lesson", { id });
 }

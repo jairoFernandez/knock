@@ -9,7 +9,8 @@ use anyhow::{anyhow, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-use super::types::{Language, Mode, Problem, SessionRecord};
+use super::llm::LlmConfig;
+use super::types::{Language, Lesson, Mode, Problem, SessionRecord};
 
 /// Cap on persisted sessions. The dashboard charts recent trends and the
 /// streak only needs day keys, so an unbounded file would grow for nothing.
@@ -29,12 +30,22 @@ pub fn problems_dir() -> PathBuf {
     store_dir().join("problems")
 }
 
+pub fn lessons_dir() -> PathBuf {
+    store_dir().join("lessons")
+}
+
 pub fn history_path() -> PathBuf {
     store_dir().join("history.json")
 }
 
 pub fn settings_path() -> PathBuf {
     store_dir().join("settings.json")
+}
+
+/// The API key lives apart from the settings, in a file of its own with its own
+/// permissions. Settings travel to the UI on every refresh; a key must not.
+pub fn api_key_path() -> PathBuf {
+    store_dir().join("llm-key")
 }
 
 /// What a day of practice is meant to look like.
@@ -64,6 +75,10 @@ pub struct Settings {
     pub mode: Mode,
     /// Locale the statements are shown in.
     pub locale: String,
+    /// Where the coach and the generator get their model. Defaulted so a
+    /// settings file written before any of this existed still parses.
+    #[serde(default)]
+    pub llm: LlmConfig,
 }
 
 impl Default for Settings {
@@ -73,6 +88,7 @@ impl Default for Settings {
             language: Language::Typescript,
             mode: Mode::TypingTarget,
             locale: "en".to_string(),
+            llm: LlmConfig::default(),
         }
     }
 }
@@ -90,14 +106,86 @@ pub fn write_settings(settings: &Settings) -> Result<()> {
     write_json(&settings_path(), settings)
 }
 
+/// The stored API key, if there is one. Read at call time and never kept.
+pub fn read_api_key() -> Option<String> {
+    let raw = std::fs::read_to_string(api_key_path()).ok()?;
+    let key = raw.trim().to_string();
+    if key.is_empty() {
+        None
+    } else {
+        Some(key)
+    }
+}
+
+/// Store an API key, or remove it when the value is empty.
+pub fn write_api_key(key: &str) -> Result<()> {
+    let path = api_key_path();
+    let key = key.trim();
+    if key.is_empty() {
+        if path.exists() {
+            std::fs::remove_file(&path).with_context(|| format!("remove {}", path.display()))?;
+        }
+        return Ok(());
+    }
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).with_context(|| format!("create {}", parent.display()))?;
+    }
+    std::fs::write(&path, key).with_context(|| format!("write {}", path.display()))?;
+    restrict(&path);
+    Ok(())
+}
+
+/// Keep a secret readable by its owner alone. The store is under the user's own
+/// config directory, but that directory is not necessarily private.
+#[cfg(unix)]
+fn restrict(path: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
+}
+
+#[cfg(not(unix))]
+fn restrict(_path: &Path) {}
+
 /// Problems the user added, one JSON file each. A file that does not parse is
 /// skipped rather than failing the catalogue: one bad import must not hide the
 /// other problems.
 pub fn read_problems(dir: &Path) -> Vec<Problem> {
+    read_dir_json(dir)
+}
+
+/// Lessons the user wrote or generated, one JSON file each.
+pub fn read_lessons(dir: &Path) -> Vec<Lesson> {
+    read_dir_json(dir)
+}
+
+pub fn save_lesson(lesson: &Lesson) -> Result<PathBuf> {
+    if lesson.id.trim().is_empty() {
+        return Err(anyhow!("a lesson needs an id"));
+    }
+    let dir = lessons_dir();
+    std::fs::create_dir_all(&dir).with_context(|| format!("create {}", dir.display()))?;
+    let path = dir.join(format!("{}.json", super::catalog::slugify(&lesson.id)));
+    write_json(&path, lesson)?;
+    Ok(path)
+}
+
+pub fn delete_lesson(id: &str) -> Result<bool> {
+    let path = lessons_dir().join(format!("{}.json", super::catalog::slugify(id)));
+    if !path.exists() {
+        return Ok(false);
+    }
+    std::fs::remove_file(&path).with_context(|| format!("remove {}", path.display()))?;
+    Ok(true)
+}
+
+/// Every JSON file in a directory, in file-name order. A file that does not
+/// parse is skipped rather than failing the whole read: one bad import must
+/// not hide everything beside it.
+fn read_dir_json<T: serde::de::DeserializeOwned>(dir: &Path) -> Vec<T> {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return Vec::new();
     };
-    let mut out: Vec<(String, Problem)> = Vec::new();
+    let mut out: Vec<(String, T)> = Vec::new();
     for entry in entries.flatten() {
         let path = entry.path();
         if path.extension().and_then(|e| e.to_str()) != Some("json") {
@@ -106,13 +194,13 @@ pub fn read_problems(dir: &Path) -> Vec<Problem> {
         let Ok(raw) = std::fs::read_to_string(&path) else {
             continue;
         };
-        if let Ok(problem) = serde_json::from_str::<Problem>(&raw) {
+        if let Ok(parsed) = serde_json::from_str::<T>(&raw) {
             let name = path
                 .file_name()
                 .and_then(|n| n.to_str())
                 .unwrap_or_default()
                 .to_string();
-            out.push((name, problem));
+            out.push((name, parsed));
         }
     }
     // Read order from the filesystem is arbitrary; sort by file name so the

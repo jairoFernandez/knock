@@ -1,7 +1,7 @@
 // The payloads `knock_core::training` serialises. Kept in one file so a change
 // on the Rust side has one place to land on this one.
 
-import type { Metrics } from "./metrics";
+import type { Metrics } from "./metrics.js";
 
 export type Difficulty = "easy" | "medium" | "hard";
 export type Language = "typescript" | "javascript" | "python";
@@ -122,11 +122,42 @@ export interface DayActivity {
   minutes: number;
 }
 
+export type LlmProvider = "ollama" | "openai";
+
+export interface LlmConfig {
+  provider: LlmProvider;
+  /** Empty means the provider's default. */
+  baseUrl: string;
+  /** Empty means "whatever is installed", resolved per call on Ollama. */
+  model: string;
+  temperature: number;
+  timeoutMs: number;
+}
+
+export interface LlmModel {
+  name: string;
+  size?: number | null;
+}
+
+export interface LlmStatus {
+  ok: boolean;
+  provider: LlmProvider;
+  url: string;
+  /** The model requests will really use, which is not always the one asked for. */
+  model: string;
+  models: LlmModel[];
+  warning?: string | null;
+  error?: string | null;
+  /** Whether a key is stored. Never the key itself. */
+  hasKey: boolean;
+}
+
 export interface Settings {
   goal: Goal;
   language: Language;
   mode: Mode;
   locale: string;
+  llm: LlmConfig;
 }
 
 export interface Overview {
@@ -197,6 +228,55 @@ export interface Toolchain {
   detail: string | null;
 }
 
+export interface GenerateOptions {
+  pattern: string | null;
+  difficulty: Difficulty;
+  languages: Language[];
+  count: number;
+  /** A statement of your own, instead of one the model invents. */
+  fromPrompt?: string | null;
+}
+
+export interface GenerateProgress {
+  index: number;
+  total: number;
+  attempt: number;
+  stage: "asking" | "repairing" | "verifying" | "saved" | "rejected";
+  detail: string;
+}
+
+export interface GeneratedProblem {
+  id: string;
+  title: string;
+  languages: Language[];
+}
+
+export interface GenerateReport {
+  saved: GeneratedProblem[];
+  rejected: string[];
+  /** The one sentence worth showing when nothing was saved. */
+  cause: string;
+}
+
+export interface LessonRequest {
+  topic: string;
+  category: string;
+  pattern?: string | null;
+}
+
+/** What the coach is told about the session, so its answer is about it. */
+export interface CoachContext {
+  problemId?: string | null;
+  language?: Language | null;
+  code?: string | null;
+  locale?: string | null;
+}
+
+export interface Turn {
+  role: "user" | "assistant";
+  content: string;
+}
+
 export interface FinishedSession {
   problemId: string;
   language: Language;
@@ -211,6 +291,9 @@ export const LANGUAGE_LABELS: Record<Language, string> = {
   javascript: "JavaScript",
   python: "Python",
 };
+
+export const GENERATE_EVENT = "training://generate";
+export const COACH_EVENT = "training://coach-token";
 
 export const DIFFICULTY_BADGE: Record<Difficulty, string> = {
   easy: "E",

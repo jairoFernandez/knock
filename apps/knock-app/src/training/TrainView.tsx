@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { CodeBlock } from "./CodeBlock";
+import { CoachPane } from "./CoachPane";
+import { StudioPane } from "./StudioPane";
 import { markdownToHtml } from "../notesMarkdown";
 import { t } from "../i18n";
 import * as api from "./api";
@@ -43,13 +45,15 @@ const MODES: { id: Mode; label: string; blurb: string; ready: boolean }[] = [
   {
     id: "assisted",
     label: "Assisted",
-    blurb: "Model suggestions after a pause. Arrives with the LLM client.",
-    ready: false,
+    blurb: "The model offers the next line after a pause. Tab takes it, and it costs a hint.",
+    ready: true,
   },
 ];
 
 type Pane =
   | { kind: "dashboard" }
+  | { kind: "studio" }
+  | { kind: "coach" }
   | { kind: "practice"; exercise: Exercise; mode: Mode }
   | { kind: "summary"; exercise: Exercise; mode: Mode; metrics: Metrics; durationMs: number }
   | { kind: "lesson"; lesson: Lesson };
@@ -62,6 +66,7 @@ export function TrainView() {
   const [categories, setCategories] = useState<CategoryInfo[]>([]);
   const [pane, setPane] = useState<Pane>({ kind: "dashboard" });
   const [picking, setPicking] = useState<ProblemSummary | null>(null);
+  const [deleting, setDeleting] = useState<ProblemSummary | null>(null);
   const [filter, setFilter] = useState("");
 
   const load = useCallback(async () => {
@@ -77,19 +82,23 @@ export function TrainView() {
     void load();
   }, [load]);
 
-  // The Learn list is 84 lessons of prose; fetch its index once, lazily.
+  const loadLessons = useCallback(async () => {
+    try {
+      const [list, cats] = await Promise.all([api.lessons(), api.lessonCategories()]);
+      setLessons(list);
+      setCategories(cats);
+    } catch (e) {
+      setError(String(e));
+    }
+  }, []);
+
+  // The Learn list is 84 lessons of prose; fetch its index once, lazily. The
+  // Studio needs the categories before that, to offer them.
   useEffect(() => {
-    if (tab !== "learn" || lessons.length > 0) return;
-    void (async () => {
-      try {
-        const [list, cats] = await Promise.all([api.lessons(), api.lessonCategories()]);
-        setLessons(list);
-        setCategories(cats);
-      } catch (e) {
-        setError(String(e));
-      }
-    })();
-  }, [tab, lessons.length]);
+    if (lessons.length > 0) return;
+    if (tab !== "learn" && pane.kind !== "studio") return;
+    void loadLessons();
+  }, [tab, pane.kind, lessons.length, loadLessons]);
 
   async function start(problem: ProblemSummary, language: string, mode: Mode) {
     setPicking(null);
@@ -142,6 +151,17 @@ export function TrainView() {
     }
   }
 
+  async function removeProblem(problem: ProblemSummary) {
+    setDeleting(null);
+    setPicking(null);
+    try {
+      setData(await api.deleteProblem(problem.id));
+      setPane({ kind: "dashboard" });
+    } catch (e) {
+      setError(String(e));
+    }
+  }
+
   async function openLesson(id: string) {
     try {
       setPane({ kind: "lesson", lesson: await api.lesson(id) });
@@ -184,6 +204,8 @@ export function TrainView() {
             filter={filter}
             onPick={setPicking}
             onDashboard={() => setPane({ kind: "dashboard" })}
+            onStudio={() => setPane({ kind: "studio" })}
+            onCoach={() => setPane({ kind: "coach" })}
           />
         ) : (
           <LessonList
@@ -203,11 +225,30 @@ export function TrainView() {
         {pane.kind === "dashboard" && (
           <Dash data={data} onReload={load} onData={setData} onError={setError} />
         )}
+        {pane.kind === "studio" && (
+          <StudioPane
+            data={data}
+            categories={categories}
+            onData={setData}
+            onLessonsChanged={() => void loadLessons()}
+            onOpenLesson={(id) => {
+              setTab("learn");
+              void openLesson(id);
+            }}
+          />
+        )}
+        {pane.kind === "coach" && (
+          <CoachPane
+            context={{ locale: data.settings.locale }}
+            onClose={() => setPane({ kind: "dashboard" })}
+          />
+        )}
         {pane.kind === "practice" && (
           <PracticeView
             key={`${pane.exercise.id}-${pane.mode}`}
             exercise={pane.exercise}
             mode={pane.mode}
+            locale={data.settings.locale}
             onFinish={(result) => void finish(pane.exercise, pane.mode, result)}
             onExit={() => setPane({ kind: "dashboard" })}
           />
@@ -235,7 +276,17 @@ export function TrainView() {
           problem={picking}
           settings={data.settings}
           onStart={(language, mode) => void start(picking, language, mode)}
+          onDelete={() => setDeleting(picking)}
           onCancel={() => setPicking(null)}
+        />
+      )}
+      {deleting && (
+        <ConfirmDialog
+          title="Delete this problem"
+          message="It was added to your store rather than bundled with the app, so deleting it removes it for good. Recorded sessions stay."
+          confirmLabel="Delete it"
+          onConfirm={() => void removeProblem(deleting)}
+          onCancel={() => setDeleting(null)}
         />
       )}
     </div>
@@ -248,11 +299,15 @@ function Catalog({
   filter,
   onPick,
   onDashboard,
+  onStudio,
+  onCoach,
 }: {
   data: Overview;
   filter: string;
   onPick: (p: ProblemSummary) => void;
   onDashboard: () => void;
+  onStudio: () => void;
+  onCoach: () => void;
 }) {
   const needle = filter.trim().toLowerCase();
   const groups = useMemo(() => {
@@ -285,9 +340,17 @@ function Catalog({
 
   return (
     <div className="train-list">
-      <button className="train-dash-link" onClick={onDashboard}>
-        {t("Dashboard")}
-      </button>
+      <div className="train-links">
+        <button className="train-dash-link" onClick={onDashboard}>
+          {t("Dashboard")}
+        </button>
+        <button className="train-dash-link" onClick={onStudio}>
+          {t("Studio")}
+        </button>
+        <button className="train-dash-link" onClick={onCoach}>
+          {t("Coach")}
+        </button>
+      </div>
       {groups.map((group) => (
         <div key={group.id} className="train-group">
           <div className="train-group-head" title={group.info?.description}>
@@ -730,11 +793,13 @@ function StartPicker({
   problem,
   settings,
   onStart,
+  onDelete,
   onCancel,
 }: {
   problem: ProblemSummary;
   settings: Settings;
   onStart: (language: string, mode: Mode) => void;
+  onDelete: () => void;
   onCancel: () => void;
 }) {
   const languages = problem.languages;
@@ -786,6 +851,11 @@ function StartPicker({
         </div>
         <p className="modal-hint">{t(MODES.find((m) => m.id === mode)?.blurb ?? "")}</p>
         <div className="row right">
+          {problem.source !== "builtin" && (
+            <button className="danger train-start-delete" onClick={onDelete}>
+              {t("Delete")}
+            </button>
+          )}
           <button onClick={onCancel}>{t("Cancel")}</button>
           <button className="primary" onClick={() => onStart(language, mode)} autoFocus>
             {t("Start")}

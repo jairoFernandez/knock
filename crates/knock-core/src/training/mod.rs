@@ -7,6 +7,9 @@
 //! is the UI.
 
 pub mod catalog;
+pub mod coach;
+pub mod generate;
+pub mod llm;
 pub mod runner;
 pub mod stats;
 pub mod store;
@@ -16,6 +19,12 @@ pub mod types;
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 
+pub use coach::{CoachContext, Turn};
+pub use generate::{
+    GenerateOptions, GenerateProgress, GenerateReport, GeneratedProblem, LessonRequest,
+    Verification,
+};
+pub use llm::{LlmConfig, LlmStatus, Provider};
 pub use runner::{TestRun, Toolchain};
 pub use stats::{
     compute_stats, pattern_progress, problem_progress, weak_topics, PatternProgress,

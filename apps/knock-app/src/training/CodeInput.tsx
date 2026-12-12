@@ -6,6 +6,12 @@ interface Props {
   value: string;
   language: string;
   placeholder?: string;
+  /**
+   * Assisted mode's continuation, drawn dimmed after the text. Only ever shown
+   * with the caret at the end of the buffer, which is the only place it can be
+   * drawn truthfully.
+   */
+  ghost?: string | null;
   onChange: (next: string) => void;
   onKeyDown?: (e: React.KeyboardEvent<HTMLTextAreaElement>) => void;
   onPaste?: (e: React.ClipboardEvent) => void;
@@ -25,6 +31,7 @@ export function CodeInput({
   value,
   language,
   placeholder,
+  ghost,
   onChange,
   onKeyDown,
   onPaste,
@@ -39,6 +46,9 @@ export function CodeInput({
     () => DOMPurify.sanitize(highlight(`${value}\n`, language)),
     [value, language],
   );
+  // The suggestion is not highlighted: it is a proposal, and colouring it as
+  // code would make it look like something that is already there.
+  const ghostText = ghost?.replace(/\n[\s\S]*$/, "") ?? "";
 
   useLayoutEffect(() => {
     const area = localRef.current;
@@ -51,7 +61,15 @@ export function CodeInput({
   return (
     <div className="practice-input">
       <pre ref={preRef} className="practice-input-pre hljs" aria-hidden="true">
-        <code dangerouslySetInnerHTML={{ __html: html }} />
+        {ghostText ? (
+          <code>
+            <span dangerouslySetInnerHTML={{ __html: html.replace(/\n$/, "") }} />
+            <span className="practice-ghost">{ghostText}</span>
+            {"\n"}
+          </code>
+        ) : (
+          <code dangerouslySetInnerHTML={{ __html: html }} />
+        )}
       </pre>
       <textarea
         ref={(node) => {

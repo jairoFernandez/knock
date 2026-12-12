@@ -79,7 +79,19 @@ pub fn find_problem(id: &str) -> Option<Problem> {
 }
 
 pub fn all_lessons() -> Vec<Lesson> {
+    all_lessons_in(&store::lessons_dir())
+}
+
+/// The bundled lessons plus the user's own, in syllabus order. A user lesson
+/// reusing a bundled id replaces it, the same way a user problem does.
+pub fn all_lessons_in(dir: &Path) -> Vec<Lesson> {
     let mut out = bundled_lessons();
+    for added in store::read_lessons(dir) {
+        match out.iter().position(|l| l.id == added.id) {
+            Some(i) => out[i] = added,
+            None => out.push(added),
+        }
+    }
     let order: Vec<String> = lesson_categories().into_iter().map(|c| c.id).collect();
     let rank = |category: &str| {
         order

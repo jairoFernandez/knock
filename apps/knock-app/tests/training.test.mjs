@@ -22,6 +22,14 @@ import {
   recordHint,
   recordTyped,
 } from "../.test-dist/src/training/metrics.js";
+import {
+  accept,
+  IDLE_MS,
+  isRedundant,
+  isStale,
+  MIN_PREFIX,
+  shouldSuggest,
+} from "../.test-dist/src/training/suggestion.js";
 
 // -------- the typing guard --------
 
@@ -276,4 +284,51 @@ test("test runs are counted and a pass is not taken back", async () => {
   m = recordTestRun(m, false);
   assert.equal(m.passed, true);
   assert.equal(m.testRuns, 3);
+});
+
+// -------- assisted mode's suggestions --------
+
+test("a suggestion is only asked for in assisted mode", () => {
+  for (const mode of ["typing-target", "tdd", "blind"]) {
+    assert.equal(shouldSuggest(mode, "const x = 1", 11), false, mode);
+  }
+  assert.equal(shouldSuggest("assisted", "const x = 1", 11), true);
+});
+
+test("nothing is asked for from a line with nothing on it", () => {
+  assert.equal(shouldSuggest("assisted", "", 0), false);
+  assert.equal(shouldSuggest("assisted", "a", 1), false);
+  assert.equal(shouldSuggest("assisted", "const x = 1\n  ", 14), false);
+  // Exactly the minimum is enough.
+  const line = "x".repeat(MIN_PREFIX);
+  assert.equal(shouldSuggest("assisted", line, line.length), true);
+});
+
+test("the caret has to be at the end, where the ghost can be drawn truthfully", () => {
+  const code = "function f() {\n  const seen = new Map()";
+  assert.equal(shouldSuggest("assisted", code, code.length), true);
+  assert.equal(shouldSuggest("assisted", code, 5), false);
+  // A line holding nothing but a closing brace is not worth a request.
+  assert.equal(shouldSuggest("assisted", "function f() {\n  return 1;\n}", 28), false);
+});
+
+test("a reply about text that has since changed is stale", () => {
+  assert.equal(isStale("const x = ", "const x = "), false);
+  assert.equal(isStale("const x = ", "const x = 1"), true);
+});
+
+test("what is already on the line is not offered again", () => {
+  assert.equal(isRedundant("  return map.get(x);", "return map.get(x);"), true);
+  assert.equal(isRedundant("  return ", "   "), true);
+  assert.equal(isRedundant("  return ", "map.get(x);"), false);
+});
+
+test("accepting a suggestion completes the line and moves the caret past it", () => {
+  const { next, caret } = accept("  return", " map.get(x);");
+  assert.equal(next, "  return map.get(x);\n");
+  assert.equal(caret, next.length);
+});
+
+test("the idle delay is long enough not to race fluent typing", () => {
+  assert.ok(IDLE_MS >= 500);
 });

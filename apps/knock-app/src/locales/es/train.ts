@@ -22,8 +22,8 @@ export const TRAIN: Record<string, string> = {
     "La solución en texto fantasma; solo avanza el carácter correcto.",
   "No statement, no ghost text. Pure recall.":
     "Sin enunciado ni texto fantasma. Memoria pura.",
-  "Model suggestions after a pause. Arrives with the LLM client.":
-    "Sugerencias del modelo tras una pausa. Llega con el cliente LLM.",
+  "The model offers the next line after a pause. Tab takes it, and it costs a hint.":
+    "El modelo ofrece la línea siguiente tras una pausa. Tab la acepta y cuenta como pista.",
   "Failing tests first, then the implementation. Needs the test runner.":
     "Primero los tests que fallan, luego la implementación. Necesita el runner.",
 
@@ -134,6 +134,85 @@ export const TRAIN: Record<string, string> = {
   "Every recorded session goes, with the streak and the stats. The problems and lessons stay.":
     "Se van todas las sesiones registradas, con la racha y las estadísticas. Los problemas y las lecciones se quedan.",
   "Clear it": "Borrarlo",
+
+  // Studio: the model, generation, lessons
+  Studio: "Taller",
+  "Check the model": "Comprobar el modelo",
+  "checking…": "comprobando…",
+  "not reachable": "sin conexión",
+  "no model": "sin modelo",
+  "model settings": "ajustes del modelo",
+  "hide settings": "ocultar ajustes",
+  Provider: "Proveedor",
+  "OpenAI-compatible": "Compatible con OpenAI",
+  Endpoint: "Endpoint",
+  Model: "Modelo",
+  "whatever is installed": "lo que esté instalado",
+  "API key": "Clave de API",
+  "a key is stored": "hay una clave guardada",
+  "remove it": "quitarla",
+  "The key is written to a file of its own, readable only by you, and never read back out to this window.":
+    "La clave se guarda en un archivo aparte, legible solo por ti, y nunca vuelve a esta ventana.",
+  "saving…": "guardando…",
+  "Generate problems": "Generar problemas",
+  "Every problem's tests are run before it is kept: they must pass against the reference solution and fail against the starter. A model that writes a plausible but wrong exercise is turned away rather than saved.":
+    "Los tests de cada problema se ejecutan antes de guardarlo: tienen que pasar con la solución de referencia y fallar con el esqueleto. Un ejercicio que parece correcto pero no lo es se descarta en vez de guardarse.",
+  Pattern: "Patrón",
+  Difficulty: "Dificultad",
+  easy: "fácil",
+  medium: "media",
+  hard: "difícil",
+  Languages: "Lenguajes",
+  "How many": "Cuántos",
+  "Or a statement of your own": "O un enunciado tuyo",
+  "Leave this empty to let the model invent the problem.":
+    "Déjalo vacío para que el modelo invente el problema.",
+  Generate: "Generar",
+  "generating…": "generando…",
+  "Pick at least one language.": "Elige al menos un lenguaje.",
+  "No model is reachable yet.": "Todavía no hay ningún modelo accesible.",
+  "Write a lesson": "Escribir una lección",
+  "Prose and a reference implementation per language, added to the Learn list.":
+    "Explicación y una implementación de referencia por lenguaje, añadidas a Teoría.",
+  "e.g. Kadane's algorithm, Floyd's cycle detection, KMP":
+    "p. ej. algoritmo de Kadane, detección de ciclos de Floyd, KMP",
+  Category: "Categoría",
+  "Write it": "Escribirla",
+  "writing…": "escribiendo…",
+  'Open "{title}"': 'Abrir "{title}"',
+  "What happened": "Qué pasó",
+  "asking the model": "preguntando al modelo",
+  "fixing what came back": "corrigiendo lo que devolvió",
+  "running the tests": "ejecutando los tests",
+  saved: "guardado",
+  rejected: "descartado",
+  attempt: "intento",
+  "Nothing was saved.": "No se guardó nada.",
+  "{count} rejected": "{count} descartados",
+
+  // Coach and assisted mode
+  Coach: "Entrenador",
+  Ask: "Preguntar",
+  "asking…": "preguntando…",
+  "thinking…": "pensando…",
+  clear: "limpiar",
+  "Ask the coach… (Cmd/Ctrl+Enter to send)":
+    "Pregunta al entrenador… (Cmd/Ctrl+Enter para enviar)",
+  "Ask about the approach, the complexity, or why your attempt is wrong. The coach can see the statement, the reference solution and what you have written.":
+    "Pregunta por el enfoque, la complejidad o por qué tu intento falla. El entrenador ve el enunciado, la solución de referencia y lo que has escrito.",
+  "Ask anything about algorithms and data structures.":
+    "Pregunta lo que quieras sobre algoritmos y estructuras de datos.",
+  "The coach can see the statement, the solution and what you have written":
+    "El entrenador ve el enunciado, la solución y lo que has escrito",
+  "Tab takes the suggestion, Escape dismisses it.":
+    "Tab acepta la sugerencia, Escape la descarta.",
+  "Pause for a moment and the model offers the next line.":
+    "Haz una pausa y el modelo te ofrece la línea siguiente.",
+  Delete: "Borrar",
+  "Delete this problem": "Borrar este problema",
+  "It was added to your store rather than bundled with the app, so deleting it removes it for good. Recorded sessions stay.":
+    "Lo añadiste tú, no viene con la app, así que al borrarlo se va para siempre. Las sesiones registradas se quedan.",
+  "Delete it": "Borrarlo",
 
   // Lessons
   time: "tiempo",
