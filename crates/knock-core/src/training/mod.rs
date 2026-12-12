@@ -7,6 +7,7 @@
 //! is the UI.
 
 pub mod catalog;
+pub mod runner;
 pub mod stats;
 pub mod store;
 pub mod streaks;
@@ -15,6 +16,7 @@ pub mod types;
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 
+pub use runner::{TestRun, Toolchain};
 pub use stats::{
     compute_stats, pattern_progress, problem_progress, weak_topics, PatternProgress,
     PerformanceStats, ProblemProgress, TopicStat,

@@ -98,6 +98,15 @@ export function markPassed(m: Metrics): Metrics {
   return derive({ ...m, passed: true });
 }
 
+/**
+ * A test run. Counted whether it passed or not — how many runs it took is part
+ * of the record — and a pass is never taken back by a later failure: the
+ * exercise was solved, and what happens after is experimentation.
+ */
+export function recordTestRun(m: Metrics, passed: boolean): Metrics {
+  return derive({ ...m, testRuns: m.testRuns + 1, passed: m.passed || passed });
+}
+
 /** `12.3` style WPM is noise; whole words per minute is what people compare. */
 export function formatAccuracy(accuracy: number): string {
   return `${Math.round(accuracy * 100)}%`;

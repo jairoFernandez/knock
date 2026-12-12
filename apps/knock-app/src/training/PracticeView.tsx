@@ -5,6 +5,7 @@ import { CodeInput } from "./CodeInput";
 import { highlight, splitHighlighted } from "./highlight";
 import { markdownToHtml } from "../notesMarkdown";
 import { t } from "../i18n";
+import * as api from "./api";
 import {
   activeDelta,
   emptyMetrics,
@@ -14,11 +15,19 @@ import {
   recordBlocked,
   recordError,
   recordHint,
+  recordTestRun,
   recordTyped,
   type Metrics,
 } from "./metrics";
 import { displayChar, judge, progress, syncedOffset } from "./typingTarget";
-import { DIFFICULTY_BADGE, LANGUAGE_LABELS, type Exercise, type Mode } from "./types";
+import {
+  DIFFICULTY_BADGE,
+  LANGUAGE_LABELS,
+  type Exercise,
+  type Mode,
+  type TestRun,
+  type Toolchain,
+} from "./types";
 
 interface Props {
   exercise: Exercise;
@@ -37,18 +46,25 @@ interface Props {
  * did not approve, and recovering from that is what made this hard in an
  * editor we did not own.
  *
- * In `blind` there is nothing to judge — the point is recall — so a plain
- * textarea is the honest surface. Paste stays blocked in both.
+ * In `blind` and `tdd` there is nothing to judge — the point is recall, or
+ * passing the tests — so a real editor is the honest surface. Paste stays
+ * blocked in every mode: the whole idea is that you type it.
  */
 export function PracticeView({ exercise, mode, onFinish, onExit }: Props) {
   const gated = mode === "typing-target";
-  const [typed, setTyped] = useState("");
+  // TDD starts from the scaffold the exercise ships: the tests are the
+  // statement, and an empty buffer would hide the signature they call.
+  const [typed, setTyped] = useState(mode === "tdd" ? exercise.starter : "");
   const [metrics, setMetrics] = useState<Metrics>(emptyMetrics);
   const [startedAt] = useState(() => Date.now());
   const [elapsed, setElapsed] = useState(0);
   const [rejected, setRejected] = useState<string | null>(null);
   const [hintShown, setHintShown] = useState(false);
   const [solutionShown, setSolutionShown] = useState(false);
+  const [testsShown, setTestsShown] = useState(mode === "tdd");
+  const [run, setRun] = useState<TestRun | null>(null);
+  const [runningTests, setRunningTests] = useState(false);
+  const [tool, setTool] = useState<Toolchain | null>(null);
   const lastKeyAt = useRef<number | null>(null);
   const surfaceRef = useRef<HTMLDivElement>(null);
   const areaRef = useRef<HTMLTextAreaElement>(null);
@@ -71,6 +87,21 @@ export function PracticeView({ exercise, mode, onFinish, onExit }: Props) {
   }, [startedAt]);
 
   useEffect(() => () => window.clearTimeout(rejectTimer.current), []);
+
+  // Ask once whether the tests can run at all, so the button can say why not
+  // instead of failing when it is pressed.
+  useEffect(() => {
+    let cancelled = false;
+    api.toolchain(exercise.language).then(
+      (got) => {
+        if (!cancelled) setTool(got);
+      },
+      () => undefined,
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [exercise.language]);
 
   const flashRejected = useCallback((expected: string) => {
     setRejected(expected);
@@ -154,6 +185,46 @@ export function PracticeView({ exercise, mode, onFinish, onExit }: Props) {
     requestAnimationFrame(() => area.setSelectionRange(at + 2, at + 2));
   }
 
+  const runTests = useCallback(async () => {
+    if (runningTests) return;
+    setRunningTests(true);
+    try {
+      const result = await api.runTests(
+        exercise.problemId,
+        exercise.language,
+        typed,
+        exercise.locale,
+      );
+      setRun(result);
+      setMetrics((m) => recordTestRun(m, result.passed));
+    } catch (e) {
+      setRun({
+        passed: false,
+        output: String(e),
+        durationMs: 0,
+        exitCode: null,
+        command: "",
+        timedOut: false,
+        dir: "",
+      });
+    } finally {
+      setRunningTests(false);
+    }
+  }, [exercise.language, exercise.locale, exercise.problemId, runningTests, typed]);
+
+  // Cmd/Ctrl+Enter runs the tests from anywhere in the view, including from
+  // inside the editor, where Enter itself is a newline.
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+        e.preventDefault();
+        void runTests();
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [runTests]);
+
   function blockPaste(e: React.ClipboardEvent) {
     // The whole point is that you type it.
     e.preventDefault();
@@ -179,7 +250,7 @@ export function PracticeView({ exercise, mode, onFinish, onExit }: Props) {
   }, [highlighted, offset]);
 
   function finish(passed: boolean) {
-    const final = passed ? markPassed(metrics) : metrics;
+    const final = passed || metrics.passed ? markPassed(metrics) : metrics;
     onFinish({
       metrics: final,
       startedAt,
@@ -230,7 +301,18 @@ export function PracticeView({ exercise, mode, onFinish, onExit }: Props) {
               {solutionShown ? t("Hide solution") : t("Reveal solution")}
             </button>
           )}
-          <button className="primary" onClick={() => finish(done)}>
+          <button
+            onClick={() => void runTests()}
+            disabled={runningTests || tool?.available === false}
+            title={
+              tool?.available === false
+                ? `${t(tool.hint)}${tool.detail ? `\n\n${tool.detail}` : ""}`
+                : t("Run the exercise's tests (Cmd/Ctrl+Enter)")
+            }
+          >
+            {runningTests ? t("running tests…") : t("Run tests")}
+          </button>
+          <button className="primary" onClick={() => finish(done || metrics.passed)}>
             {t("Finish")}
           </button>
           <button onClick={onExit}>{t("Discard")}</button>
@@ -245,6 +327,11 @@ export function PracticeView({ exercise, mode, onFinish, onExit }: Props) {
 
       <div className="practice-body">
         <div className="practice-statement">
+          {mode === "tdd" && (
+            <p className="practice-tdd-note">
+              {t("Test-first: the tests below are the specification. Make them pass.")}
+            </p>
+          )}
           {mode === "blind" ? (
             <p className="practice-blind-note">
               {t("Blind mode: the statement is hidden on purpose. Write it from memory.")}
@@ -262,6 +349,14 @@ export function PracticeView({ exercise, mode, onFinish, onExit }: Props) {
             </div>
           )}
           {solutionShown && <CodeBlock code={solution} language={exercise.language} />}
+          <div className="practice-tests">
+            <button className="train-inline-btn" onClick={() => setTestsShown((v) => !v)}>
+              {testsShown ? t("Hide the tests") : t("Show the tests")}
+            </button>
+            {testsShown && (
+              <CodeBlock code={exercise.tests} language={exercise.language} />
+            )}
+          </div>
           {exercise.topics.length > 0 && (
             <div className="practice-topics">
               {exercise.topics.map((topic) => (
@@ -308,6 +403,38 @@ export function PracticeView({ exercise, mode, onFinish, onExit }: Props) {
               onPaste={blockPaste}
             />
           )}
+          {run && (
+            <div className={`practice-run${run.passed ? " passed" : " failed"}`}>
+              <div className="practice-run-head">
+                <span>
+                  {run.passed
+                    ? t("tests passed")
+                    : run.timedOut
+                      ? t("tests timed out")
+                      : t("tests failed")}
+                </span>
+                <span className="practice-run-meta">
+                  {formatDuration(run.durationMs)}
+                  {run.command && ` · ${run.command}`}
+                </span>
+                <button className="train-inline-btn" onClick={() => setRun(null)}>
+                  {t("close")}
+                </button>
+              </div>
+              {run.output && <pre className="practice-run-output">{run.output}</pre>}
+            </div>
+          )}
+          {tool?.available === false && (
+            <div className="practice-run failed">
+              <div className="practice-run-head">
+                <span>{t("The tests cannot run here")}</span>
+              </div>
+              <pre className="practice-run-output">
+                {t(tool.hint)}
+                {tool.detail ? `\n\n${tool.detail}` : ""}
+              </pre>
+            </div>
+          )}
           <div className="practice-foot">
             {done ? (
               <span className="practice-done">
@@ -323,10 +450,14 @@ export function PracticeView({ exercise, mode, onFinish, onExit }: Props) {
               <span className="practice-tip">
                 {gated
                   ? t("Only the next character of the solution goes through. Backspace corrects.")
-                  : t("Nothing is checked as you type. Paste is blocked.")}
+                  : mode === "tdd"
+                    ? t("Run the tests as often as you like: Cmd/Ctrl+Enter.")
+                    : t("Nothing is checked as you type. Paste is blocked.")}
               </span>
             )}
-            {!gated && (
+            {/* The tests are the honest signal; the self-check is only for a
+                machine that cannot run them. */}
+            {!gated && tool?.available === false && (
               <span className="practice-selfcheck">
                 {t("Did you solve it?")}{" "}
                 <button onClick={() => finish(true)}>{t("Yes")}</button>

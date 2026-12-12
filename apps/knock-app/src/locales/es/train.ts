@@ -96,6 +96,33 @@ export const TRAIN: Record<string, string> = {
   "Back to the dashboard": "Volver al panel",
   "Show the reference solution": "Ver la solución de referencia",
 
+  // Tests
+  TDD: "TDD",
+  "The failing tests are the statement; you write the implementation.":
+    "Los tests que fallan son el enunciado; tú escribes la implementación.",
+  "Run tests": "Correr los tests",
+  "running tests…": "corriendo los tests…",
+  "Run the exercise's tests (Cmd/Ctrl+Enter)":
+    "Corre los tests del ejercicio (Cmd/Ctrl+Enter)",
+  "Run the tests as often as you like: Cmd/Ctrl+Enter.":
+    "Corre los tests cuantas veces quieras: Cmd/Ctrl+Enter.",
+  "Test-first: the tests below are the specification. Make them pass.":
+    "Primero los tests: los de abajo son la especificación. Haz que pasen.",
+  "Show the tests": "Ver los tests",
+  "Hide the tests": "Ocultar los tests",
+  "tests passed": "tests en verde",
+  "tests failed": "tests en rojo",
+  "tests timed out": "los tests no terminaron",
+  close: "cerrar",
+  "The tests cannot run here": "Los tests no pueden correr aquí",
+  "The TypeScript exercises run with `bun test`. Install Bun from bun.sh.":
+    "Los ejercicios de TypeScript corren con `bun test`. Instala Bun desde bun.sh.",
+  "The JavaScript exercises run with `bun test`. Install Bun from bun.sh.":
+    "Los ejercicios de JavaScript corren con `bun test`. Instala Bun desde bun.sh.",
+  "The Python exercises run with pytest. Install it with `python3 -m pip install pytest`.":
+    "Los ejercicios de Python corren con pytest. Instálalo con `python3 -m pip install pytest`.",
+  "{count} test runs": "{count} corridas de tests",
+
   // Goal and history
   edit: "editar",
   open: "abrir",

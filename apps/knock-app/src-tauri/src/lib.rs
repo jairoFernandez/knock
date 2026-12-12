@@ -125,6 +125,8 @@ pub fn run() {
             training_cmd::training_exercise,
             training_cmd::training_record_session,
             training_cmd::training_settings_set,
+            training_cmd::training_run_tests,
+            training_cmd::training_toolchain,
             training_cmd::training_lessons,
             training_cmd::training_lesson,
             training_cmd::training_lesson_categories,

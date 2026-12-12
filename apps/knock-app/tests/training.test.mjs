@@ -263,3 +263,17 @@ test("plain text with no markup still cuts", () => {
   const [head, tail] = splitHighlighted("abcdef", 2);
   assert.deepEqual([head, tail], ["ab", "cdef"]);
 });
+
+test("test runs are counted and a pass is not taken back", async () => {
+  const { recordTestRun } = await import("../.test-dist/src/training/metrics.js");
+  let m = recordTestRun(emptyMetrics(), false);
+  assert.equal(m.testRuns, 1);
+  assert.equal(m.passed, false);
+  m = recordTestRun(m, true);
+  assert.equal(m.testRuns, 2);
+  assert.equal(m.passed, true);
+  // Breaking it again afterwards is experimentation, not an unsolve.
+  m = recordTestRun(m, false);
+  assert.equal(m.passed, true);
+  assert.equal(m.testRuns, 3);
+});

@@ -6629,3 +6629,48 @@ textarea {
 }
 .practice-input-ta::placeholder { color: var(--text-faint); }
 .practice-input-ta::selection { background: var(--accent-soft); }
+.practice-tdd-note {
+  margin: 0 0 10px;
+  padding: 6px 10px;
+  background: var(--panel);
+  border-left: 2px solid var(--info);
+  border-radius: 0 6px 6px 0;
+  color: var(--text-dim);
+  font-size: 12px;
+}
+.practice-tests { margin-top: 14px; }
+.practice-run {
+  border-top: 1px solid var(--border);
+  background: var(--panel);
+  max-height: 40%;
+  overflow: auto;
+  flex-shrink: 0;
+}
+.practice-run-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 12px;
+  font-size: 11px;
+}
+.practice-run.passed .practice-run-head { color: var(--ok); }
+.practice-run.failed .practice-run-head { color: var(--err); }
+.practice-run-meta {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-faint);
+  font-family: var(--mono);
+}
+.practice-run-output {
+  margin: 0;
+  padding: 0 12px 10px;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--text-dim);
+  white-space: pre-wrap;
+  word-break: break-word;
+}

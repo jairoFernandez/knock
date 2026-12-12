@@ -2,7 +2,7 @@
 //! every derived number live in `knock_core::training`, so the CLI and an agent
 //! over MCP get the same answers without this file being involved.
 
-use knock_core::training::{self, catalog, store};
+use knock_core::training::{self, catalog, runner, store};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 fn err_to_string<E: std::fmt::Display>(e: E) -> String {
@@ -47,6 +47,36 @@ pub fn training_record_session(
 pub fn training_settings_set(settings: training::Settings) -> Result<training::Overview, String> {
     store::write_settings(&settings).map_err(err_to_string)?;
     Ok(training::overview(now_ms()))
+}
+
+/// Run the exercise's tests against what the user has typed.
+///
+/// The code is sent up rather than read from the editor's file, because in
+/// typing-target mode there is no file: the buffer is a prefix of the solution
+/// and lives in the UI until the session ends.
+#[tauri::command]
+pub async fn training_run_tests(
+    problem_id: String,
+    language: String,
+    code: String,
+    locale: Option<String>,
+) -> Result<runner::TestRun, String> {
+    let language = training::Language::from_id(&language)
+        .ok_or_else(|| format!("unknown language \"{language}\""))?;
+    let locale = locale.unwrap_or_else(|| store::read_settings().locale);
+    let exercise = catalog::exercise_for(&problem_id, language, &locale).map_err(err_to_string)?;
+    runner::run_tests(&exercise, &code)
+        .await
+        .map_err(err_to_string)
+}
+
+/// Whether the tool a language's tests need is installed. Asked before a
+/// session offers a mode that depends on it.
+#[tauri::command]
+pub async fn training_toolchain(language: String) -> Result<runner::Toolchain, String> {
+    let language = training::Language::from_id(&language)
+        .ok_or_else(|| format!("unknown language \"{language}\""))?;
+    Ok(runner::toolchain(language).await)
 }
 
 #[tauri::command]

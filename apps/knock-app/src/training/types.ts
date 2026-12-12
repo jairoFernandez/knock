@@ -178,6 +178,25 @@ export interface Lesson {
   practice: string[];
 }
 
+export interface TestRun {
+  passed: boolean;
+  output: string;
+  durationMs: number;
+  exitCode: number | null;
+  command: string;
+  timedOut: boolean;
+  dir: string;
+}
+
+export interface Toolchain {
+  language: Language;
+  program: string;
+  available: boolean;
+  version: string | null;
+  hint: string;
+  detail: string | null;
+}
+
 export interface FinishedSession {
   problemId: string;
   language: Language;

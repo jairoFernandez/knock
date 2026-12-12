@@ -29,6 +29,12 @@ const MODES: { id: Mode; label: string; blurb: string; ready: boolean }[] = [
     ready: true,
   },
   {
+    id: "tdd",
+    label: "TDD",
+    blurb: "The failing tests are the statement; you write the implementation.",
+    ready: true,
+  },
+  {
     id: "blind",
     label: "Blind",
     blurb: "No statement, no ghost text. Pure recall.",
@@ -38,12 +44,6 @@ const MODES: { id: Mode; label: string; blurb: string; ready: boolean }[] = [
     id: "assisted",
     label: "Assisted",
     blurb: "Model suggestions after a pause. Arrives with the LLM client.",
-    ready: false,
-  },
-  {
-    id: "tdd",
-    label: "TDD",
-    blurb: "Failing tests first, then the implementation. Needs the test runner.",
     ready: false,
   },
 ];
@@ -639,6 +639,7 @@ function Summary({
       </div>
       <p className="train-summary-note">
         {metrics.passed ? t("Recorded as solved.") : t("Recorded as an attempt.")}
+        {metrics.testRuns > 0 && ` ${t("{count} test runs", { count: metrics.testRuns })}`}
         {metrics.hintsUsed > 0 && ` ${t("{count} hints used", { count: metrics.hintsUsed })}`}
       </p>
       <div className="row">
