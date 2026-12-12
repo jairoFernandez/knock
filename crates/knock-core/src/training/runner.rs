@@ -514,7 +514,13 @@ mod tests {
 
     #[tokio::test]
     async fn a_command_runs_in_the_users_shell_and_reports_its_code() {
-        let out = shell("echo hi; exit 3", None).await.unwrap();
+        // cmd.exe has no `;`: it would echo the rest of the line as text.
+        let command = if cfg!(target_os = "windows") {
+            "echo hi& exit 3"
+        } else {
+            "echo hi; exit 3"
+        };
+        let out = shell(command, None).await.unwrap();
         assert_eq!(out.stdout.trim(), "hi");
         assert_eq!(out.code, Some(3));
         assert!(!out.timed_out);
