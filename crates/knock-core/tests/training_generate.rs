@@ -226,3 +226,29 @@ async fn a_real_model_streams_an_answer_about_the_exercise() {
     assert!(!reply.trim().is_empty(), "the coach said nothing");
     assert!(chunks > 1, "the reply did not arrive in pieces");
 }
+
+/// The other half of what the Studio offers: a lesson, written by a real model
+/// and checked the same way the app checks it. Run with
+/// `cargo test -p knock-core --test training_generate -- --ignored --nocapture`.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs a local LLM endpoint and several minutes"]
+async fn a_real_model_writes_a_lesson_about_a_technique() {
+    let req = generate::LessonRequest {
+        topic: "Kadane's algorithm for the maximum subarray".to_string(),
+        category: "concepts".to_string(),
+        pattern: None,
+    };
+    let lesson = generate::generate_lesson(&req, 1_700_000_000_000, |p| {
+        eprintln!("[{}] attempt {} — {}", p.stage, p.attempt, p.detail);
+    })
+    .await
+    .unwrap();
+
+    eprintln!("\n{} — {}", lesson.title, lesson.summary);
+    for section in &lesson.sections {
+        eprintln!("  ## {} ({} chars)", section.heading, section.body.len());
+    }
+    eprintln!("  code: {:?}", lesson.code.keys().collect::<Vec<_>>());
+    assert!(lesson.sections.len() >= 3);
+    assert!(!lesson.code.is_empty(), "a lesson carries reference code");
+}

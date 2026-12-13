@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 use super::llm::LlmConfig;
-use super::types::{Language, Lesson, Mode, Problem, SessionRecord};
+use super::types::{DesignBrief, DesignRecord, Language, Lesson, Mode, Problem, SessionRecord};
 
 /// Cap on persisted sessions. The dashboard charts recent trends and the
 /// streak only needs day keys, so an unbounded file would grow for nothing.
@@ -34,8 +34,19 @@ pub fn lessons_dir() -> PathBuf {
     store_dir().join("lessons")
 }
 
+pub fn designs_dir() -> PathBuf {
+    store_dir().join("designs")
+}
+
 pub fn history_path() -> PathBuf {
     store_dir().join("history.json")
+}
+
+/// Design sessions keep their own history, for the same reason the record type
+/// is its own: a score out of a rubric and a words-per-minute do not belong in
+/// one list.
+pub fn design_history_path() -> PathBuf {
+    store_dir().join("design-history.json")
 }
 
 pub fn settings_path() -> PathBuf {
@@ -178,6 +189,31 @@ pub fn delete_lesson(id: &str) -> Result<bool> {
     Ok(true)
 }
 
+/// Design briefs the user added or generated, one JSON file each.
+pub fn read_designs(dir: &Path) -> Vec<DesignBrief> {
+    read_dir_json(dir)
+}
+
+pub fn save_design(brief: &DesignBrief) -> Result<PathBuf> {
+    if brief.id.trim().is_empty() {
+        return Err(anyhow!("a design brief needs an id"));
+    }
+    let dir = designs_dir();
+    std::fs::create_dir_all(&dir).with_context(|| format!("create {}", dir.display()))?;
+    let path = dir.join(format!("{}.json", super::catalog::slugify(&brief.id)));
+    write_json(&path, brief)?;
+    Ok(path)
+}
+
+pub fn delete_design(id: &str) -> Result<bool> {
+    let path = designs_dir().join(format!("{}.json", super::catalog::slugify(id)));
+    if !path.exists() {
+        return Ok(false);
+    }
+    std::fs::remove_file(&path).with_context(|| format!("remove {}", path.display()))?;
+    Ok(true)
+}
+
 /// Every JSON file in a directory, in file-name order. A file that does not
 /// parse is skipped rather than failing the whole read: one bad import must
 /// not hide everything beside it.
@@ -263,6 +299,34 @@ pub fn append_record(record: SessionRecord) -> Result<Vec<SessionRecord>> {
 
 pub fn clear_history() -> Result<()> {
     write_history(&[])
+}
+
+/// Graded design sessions, oldest first.
+pub fn read_design_history() -> Vec<DesignRecord> {
+    std::fs::read_to_string(design_history_path())
+        .ok()
+        .and_then(|raw| serde_json::from_str::<Vec<DesignRecord>>(&raw).ok())
+        .unwrap_or_default()
+}
+
+pub fn write_design_history(records: &[DesignRecord]) -> Result<()> {
+    let capped = if records.len() > MAX_RECORDS {
+        &records[records.len() - MAX_RECORDS..]
+    } else {
+        records
+    };
+    write_json(&design_history_path(), &capped)
+}
+
+pub fn append_design_record(record: DesignRecord) -> Result<Vec<DesignRecord>> {
+    let mut records = read_design_history();
+    records.push(record);
+    if records.len() > MAX_RECORDS {
+        let overflow = records.len() - MAX_RECORDS;
+        records.drain(0..overflow);
+    }
+    write_design_history(&records)?;
+    Ok(records)
 }
 
 /// Write JSON through a sibling file and a rename: a crash mid-write must not

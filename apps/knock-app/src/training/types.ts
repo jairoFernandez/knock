@@ -286,6 +286,80 @@ export interface FinishedSession {
   metrics: Metrics;
 }
 
+export interface RubricItem {
+  id: string;
+  title: string;
+  detail: string;
+}
+
+export interface DesignProgress {
+  briefId: string;
+  attempts: number;
+  bestScore: number;
+  lastScore: number;
+  lastAttemptAt: number | null;
+}
+
+export interface DesignSummary {
+  id: string;
+  title: string;
+  category: string;
+  difficulty: Difficulty;
+  topics: string[];
+  source: string;
+  rubricPoints: number;
+  progress: DesignProgress | null;
+}
+
+/** A brief to work on. The reference notes are fetched separately, on request. */
+export interface DesignTask {
+  id: string;
+  title: string;
+  category: string;
+  difficulty: Difficulty;
+  scenario: string;
+  requirements: string[];
+  constraints: string[];
+  rubric: RubricItem[];
+  topics: string[];
+  source: string;
+}
+
+export type Coverage = "covered" | "partial" | "missing";
+
+export interface ItemVerdict {
+  id: string;
+  title: string;
+  verdict: Coverage;
+  comment: string;
+}
+
+export interface Grade {
+  /** 0-100, computed in the core from the verdicts below. */
+  score: number;
+  items: ItemVerdict[];
+  strengths: string[];
+  gaps: string[];
+  questions: string[];
+  summary: string;
+}
+
+export interface DesignRequest {
+  topic: string;
+  category: string;
+  difficulty?: Difficulty | null;
+}
+
+export interface FinishedDesign {
+  briefId: string;
+  startedAt: number;
+  durationMs: number;
+  grade: Grade;
+  revisions: number;
+  revealed: boolean;
+  words: number;
+}
+
 export const LANGUAGE_LABELS: Record<Language, string> = {
   typescript: "TypeScript",
   javascript: "JavaScript",

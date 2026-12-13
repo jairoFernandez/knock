@@ -2,6 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  MIN_ANSWER_CHARS,
+  countWords,
+  draftKey,
+  readyToGrade,
+  scoreBand,
+} from "../.test-dist/src/training/designAnswer.js";
+
+import {
   caretAt,
   displayChar,
   expectedChar,
@@ -331,4 +339,38 @@ test("accepting a suggestion completes the line and moves the caret past it", ()
 
 test("the idle delay is long enough not to race fluent typing", () => {
   assert.ok(IDLE_MS >= 500);
+});
+
+// Design practice: the few decisions the answer editor makes on its own.
+
+test("words are counted the way a person counts them", () => {
+  assert.equal(countWords(""), 0);
+  assert.equal(countWords("   \n  "), 0);
+  assert.equal(countWords("one"), 1);
+  assert.equal(countWords("  two  words \n with   odd spacing "), 5);
+});
+
+test("an answer too short to judge is not sent to the grader", () => {
+  assert.equal(readyToGrade("use a queue"), false);
+  assert.equal(readyToGrade(" ".repeat(200)), false);
+  assert.equal(
+    readyToGrade("Shard by conversation id so one conversation's writes stay on one shard."),
+    true,
+  );
+  // The floor matches the core's, so the button and the command agree.
+  assert.equal(MIN_ANSWER_CHARS, 40);
+});
+
+test("the score bands line up with the colours the rubric uses", () => {
+  assert.equal(scoreBand(0), "weak");
+  assert.equal(scoreBand(54), "weak");
+  assert.equal(scoreBand(55), "fair");
+  assert.equal(scoreBand(79), "fair");
+  assert.equal(scoreBand(80), "strong");
+  assert.equal(scoreBand(100), "strong");
+});
+
+test("each brief keeps its own draft", () => {
+  assert.notEqual(draftKey("link-shortener"), draftKey("rate-limiter"));
+  assert.ok(draftKey("link-shortener").includes("link-shortener"));
 });

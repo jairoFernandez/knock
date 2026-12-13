@@ -1,0 +1,14 @@
+[
+  {
+    "id": "system-design",
+    "label": "System Design",
+    "description": "Scale, storage and the trade-offs behind a service that stays up.",
+    "icon": "server"
+  },
+  {
+    "id": "architecture",
+    "label": "Architecture",
+    "description": "Boundaries, migrations and the decisions a codebase lives with.",
+    "icon": "layers"
+  }
+]

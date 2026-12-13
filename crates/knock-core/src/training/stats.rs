@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 use super::catalog;
-use super::types::SessionRecord;
+use super::types::{DesignRecord, SessionRecord};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -47,6 +47,45 @@ pub struct ProblemProgress {
     pub solved: bool,
     pub best_wpm: Option<u64>,
     pub last_attempt_at: Option<i64>,
+}
+
+/// Per-brief progress for the design list: the score to beat, and the last one.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DesignProgress {
+    pub brief_id: String,
+    pub attempts: u32,
+    pub best_score: u8,
+    pub last_score: u8,
+    pub last_attempt_at: Option<i64>,
+}
+
+pub fn design_progress(records: &[DesignRecord]) -> HashMap<String, DesignProgress> {
+    let mut out: HashMap<String, DesignProgress> = HashMap::new();
+    for r in records {
+        let entry = out
+            .entry(r.brief_id.clone())
+            .or_insert_with(|| DesignProgress {
+                brief_id: r.brief_id.clone(),
+                attempts: 0,
+                best_score: 0,
+                last_score: 0,
+                last_attempt_at: None,
+            });
+        entry.attempts += 1;
+        entry.best_score = entry.best_score.max(r.score);
+        // The latest attempt wins the "last" slot whatever order the file is
+        // read in, so a record appended out of order cannot rewrite history.
+        if entry.last_attempt_at.unwrap_or(i64::MIN) <= r.started_at {
+            entry.last_score = r.score;
+        }
+        entry.last_attempt_at = Some(
+            entry
+                .last_attempt_at
+                .map_or(r.started_at, |p| p.max(r.started_at)),
+        );
+    }
+    out
 }
 
 /// Per-pattern progress, for the catalogue's group headers.

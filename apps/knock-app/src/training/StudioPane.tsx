@@ -24,6 +24,10 @@ interface Props {
   onData: (next: Overview) => void;
   onLessonsChanged: () => void;
   onOpenLesson: (id: string) => void;
+  /** The two design categories, and a way back to the brief once it exists. */
+  designCategories: CategoryInfo[];
+  onDesignsChanged: () => void;
+  onOpenDesign: (id: string) => void;
 }
 
 const DIFFICULTIES: Difficulty[] = ["easy", "medium", "hard"];
@@ -43,12 +47,15 @@ export function StudioPane({
   onData,
   onLessonsChanged,
   onOpenLesson,
+  designCategories,
+  onDesignsChanged,
+  onOpenDesign,
 }: Props) {
   const [status, setStatus] = useState<LlmStatus | null>(null);
   const [checking, setChecking] = useState(true);
   const [log, setLog] = useState<GenerateProgress[]>([]);
   const [report, setReport] = useState<GenerateReport | null>(null);
-  const [busy, setBusy] = useState<"problems" | "lesson" | null>(null);
+  const [busy, setBusy] = useState<"problems" | "lesson" | "brief" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   // Problem form.
@@ -62,6 +69,12 @@ export function StudioPane({
   const [topic, setTopic] = useState("");
   const [category, setCategory] = useState("");
   const [lessonSaved, setLessonSaved] = useState<{ id: string; title: string } | null>(null);
+
+  // Design brief form.
+  const [briefTopic, setBriefTopic] = useState("");
+  const [briefCategory, setBriefCategory] = useState("system-design");
+  const [briefDifficulty, setBriefDifficulty] = useState<Difficulty>("medium");
+  const [briefSaved, setBriefSaved] = useState<{ id: string; title: string } | null>(null);
 
   useEffect(() => {
     if (!category && categories.length) setCategory(categories[0].id);
@@ -134,6 +147,28 @@ export function StudioPane({
       const lesson = await api.generateLesson({ topic, category, pattern: pattern || null });
       setLessonSaved({ id: lesson.id, title: lesson.title });
       onLessonsChanged();
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function writeBrief() {
+    if (busy || !briefTopic.trim()) return;
+    setBusy("brief");
+    setLog([]);
+    setReport(null);
+    setError(null);
+    setBriefSaved(null);
+    try {
+      const brief = (await api.generateDesign({
+        topic: briefTopic,
+        category: briefCategory,
+        difficulty: briefDifficulty,
+      })) as { id: string; title: string };
+      setBriefSaved({ id: brief.id, title: brief.title });
+      onDesignsChanged();
     } catch (e) {
       setError(String(e));
     } finally {
@@ -274,6 +309,50 @@ export function StudioPane({
           {lessonSaved && (
             <button className="train-inline-btn" onClick={() => onOpenLesson(lessonSaved.id)}>
               {t("Open \"{title}\"", { title: lessonSaved.title })}
+            </button>
+          )}
+        </div>
+      </section>
+
+      <section className="train-studio-block">
+        <h3>{t("Write a design brief")}</h3>
+        <p className="train-studio-note">
+          {t("A scenario with a rubric, added to the Design list. It takes a while: the brief is graded against its own rubric before it is kept, so a rubric that would pass hand-waving is thrown away.")}
+        </p>
+        <label>{t("Subject")}</label>
+        <input
+          value={briefTopic}
+          placeholder={t("e.g. a notification service, splitting a shared database, choosing a cache")}
+          onChange={(e) => setBriefTopic(e.target.value)}
+        />
+        <label>{t("Category")}</label>
+        <select value={briefCategory} onChange={(e) => setBriefCategory(e.target.value)}>
+          {designCategories.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.label}
+            </option>
+          ))}
+        </select>
+        <label>{t("Difficulty")}</label>
+        <select
+          value={briefDifficulty}
+          onChange={(e) => setBriefDifficulty(e.target.value as Difficulty)}
+        >
+          <option value="easy">{t("Easy")}</option>
+          <option value="medium">{t("Medium")}</option>
+          <option value="hard">{t("Hard")}</option>
+        </select>
+        <div className="row">
+          <button
+            className="primary"
+            disabled={!!busy || !briefTopic.trim() || !status?.ok}
+            onClick={() => void writeBrief()}
+          >
+            {busy === "brief" ? t("writing…") : t("Write it")}
+          </button>
+          {briefSaved && (
+            <button className="train-inline-btn" onClick={() => onOpenDesign(briefSaved.id)}>
+              {t("Open \"{title}\"", { title: briefSaved.title })}
             </button>
           )}
         </div>

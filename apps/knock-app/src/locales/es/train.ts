@@ -214,6 +214,44 @@ export const TRAIN: Record<string, string> = {
     "Lo añadiste tú, no viene con la app, así que al borrarlo se va para siempre. Las sesiones registradas se quedan.",
   "Delete it": "Borrarlo",
 
+  // Design practice
+  Design: "Diseño",
+  "Filter briefs…": "Filtrar escenarios…",
+  "System Design": "Diseño de sistemas",
+  Architecture: "Arquitectura",
+  Requirements: "Requisitos",
+  Constraints: "Restricciones",
+  "Judged on": "Se juzga por",
+  Missing: "Lo que falta",
+  "What you would be asked next": "Qué te preguntarían después",
+  "What a strong answer covers": "Qué cubre una buena respuesta",
+  "Show the notes": "Ver las notas",
+  Evaluate: "Evaluar",
+  "grading…": "corrigiendo…",
+  "File this attempt": "Guardar el intento",
+  "{count} words": "{count} palabras",
+  "{count} graded": "{count} correcciones",
+  "Write your design: the API, the data model, the read and write paths, what breaks first and what you would do about it. Cmd/Ctrl+Enter to have it judged.":
+    "Escribe tu diseño: la API, el modelo de datos, los caminos de lectura y escritura, qué se rompe primero y qué harías al respecto. Cmd/Ctrl+Enter para que lo evalúen.",
+  score: "puntuación",
+  "points covered": "puntos cubiertos",
+  gradings: "correcciones",
+  "Delete this brief": "Borrar este escenario",
+  "It was generated into your store rather than bundled with the app, so deleting it removes it for good. Graded attempts stay.":
+    "Lo generaste tú, no viene con la app, así que al borrarlo se va para siempre. Los intentos corregidos se quedan.",
+  "Write a design brief": "Escribir un escenario de diseño",
+  "A scenario with a rubric, added to the Design list. It takes a while: the brief is graded against its own rubric before it is kept, so a rubric that would pass hand-waving is thrown away.":
+    "Un escenario con su rúbrica, que se añade a la lista de Diseño. Tarda: el escenario se corrige contra su propia rúbrica antes de guardarse, así que una rúbrica que aprobaría a quien no dice nada se descarta.",
+  Subject: "Tema",
+  "e.g. a notification service, splitting a shared database, choosing a cache":
+    "p. ej. un servicio de notificaciones, partir una base de datos compartida, elegir una caché",
+  Easy: "Fácil",
+  Medium: "Media",
+  Hard: "Difícil",
+  Again: "Otra vez",
+  Done: "Listo",
+  back: "volver",
+
   // Lessons
   time: "tiempo",
   space: "espacio",

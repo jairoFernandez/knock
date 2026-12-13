@@ -453,7 +453,7 @@ fn language_entry(map: &Value, language: Language) -> Option<&Value> {
     aliases.iter().find_map(|key| map.get(*key))
 }
 
-fn text(raw: &Value, keys: &[&str]) -> String {
+pub(crate) fn text(raw: &Value, keys: &[&str]) -> String {
     keys.iter()
         .find_map(|k| raw.get(*k).and_then(Value::as_str))
         .unwrap_or_default()
@@ -461,7 +461,7 @@ fn text(raw: &Value, keys: &[&str]) -> String {
 }
 
 /// A list of strings, tolerating the single string a model sometimes sends.
-fn string_list(raw: &Value, key: &str) -> Vec<String> {
+pub(crate) fn string_list(raw: &Value, key: &str) -> Vec<String> {
     match raw.get(key) {
         Some(Value::Array(items)) => items
             .iter()
@@ -594,7 +594,7 @@ pub fn bind_slug(tests: &str) -> String {
         .to_string()
 }
 
-fn ensure_newline(s: &str) -> String {
+pub(crate) fn ensure_newline(s: &str) -> String {
     if s.ends_with('\n') {
         s.to_string()
     } else {
@@ -602,14 +602,14 @@ fn ensure_newline(s: &str) -> String {
     }
 }
 
-fn clip(s: &str, max: usize) -> String {
+pub(crate) fn clip(s: &str, max: usize) -> String {
     if s.chars().count() <= max {
         return s.to_string();
     }
     s.chars().take(max).collect()
 }
 
-fn base36(mut n: u64) -> String {
+pub(crate) fn base36(mut n: u64) -> String {
     const DIGITS: &[u8] = b"0123456789abcdefghijklmnopqrstuvwxyz";
     if n == 0 {
         return "0".to_string();
@@ -1087,7 +1087,7 @@ pub fn normalize_lesson(
 
 /// Strip the markdown fences a model adds around a code field even when told
 /// the value is the source itself.
-fn strip_fences(source: &str) -> String {
+pub(crate) fn strip_fences(source: &str) -> String {
     let text = source.trim();
     let Some(rest) = text.strip_prefix("```") else {
         return text.to_string();
@@ -1179,7 +1179,7 @@ where
     bail!("no usable lesson in {MAX_LESSON_ATTEMPTS} attempts — {detail}")
 }
 
-fn root(e: &anyhow::Error) -> String {
+pub(crate) fn root(e: &anyhow::Error) -> String {
     let mut parts: Vec<String> = e.chain().map(|c| c.to_string()).collect();
     parts.dedup();
     parts.join(": ")

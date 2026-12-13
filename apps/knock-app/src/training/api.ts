@@ -4,10 +4,15 @@ import { invoke } from "@tauri-apps/api/core";
 import type {
   CategoryInfo,
   CoachContext,
+  DesignRequest,
+  DesignSummary,
+  DesignTask,
   Exercise,
+  FinishedDesign,
   FinishedSession,
   GenerateOptions,
   GenerateReport,
+  Grade,
   Language,
   Lesson,
   LessonRequest,
@@ -132,4 +137,39 @@ export function deleteProblem(id: string): Promise<Overview> {
 
 export function deleteLesson(id: string): Promise<LessonSummary[]> {
   return invoke<LessonSummary[]>("training_delete_lesson", { id });
+}
+
+export function designs(): Promise<DesignSummary[]> {
+  return invoke<DesignSummary[]>("training_designs");
+}
+
+export function designCategories(): Promise<CategoryInfo[]> {
+  return invoke<CategoryInfo[]>("training_design_categories");
+}
+
+export function design(id: string): Promise<DesignTask> {
+  return invoke<DesignTask>("training_design", { id });
+}
+
+/** The notes on what a strong answer covers. Asked for, never handed over. */
+export function designReference(id: string): Promise<string> {
+  return invoke<string>("training_design_reference", { id });
+}
+
+/** Judge the answer against the brief's rubric. Minutes on a local model. */
+export function evaluateDesign(id: string, answer: string, locale?: string): Promise<Grade> {
+  return invoke<Grade>("training_design_evaluate", { id, answer, locale });
+}
+
+export function recordDesign(session: FinishedDesign): Promise<DesignSummary[]> {
+  return invoke<DesignSummary[]>("training_design_record", { session });
+}
+
+/** Write a brief with the model; progress arrives as `GENERATE_EVENT` events. */
+export function generateDesign(request: DesignRequest): Promise<unknown> {
+  return invoke("training_generate_design", { request });
+}
+
+export function deleteDesign(id: string): Promise<DesignSummary[]> {
+  return invoke<DesignSummary[]>("training_delete_design", { id });
 }

@@ -8,6 +8,7 @@
 
 pub mod catalog;
 pub mod coach;
+pub mod design;
 pub mod generate;
 pub mod llm;
 pub mod runner;
@@ -20,6 +21,7 @@ use anyhow::Result;
 use serde::{Deserialize, Serialize};
 
 pub use coach::{CoachContext, Turn};
+pub use design::{DesignRequest, DesignTask};
 pub use generate::{
     GenerateOptions, GenerateProgress, GenerateReport, GeneratedProblem, LessonRequest,
     Verification,
@@ -27,14 +29,14 @@ pub use generate::{
 pub use llm::{LlmConfig, LlmStatus, Provider};
 pub use runner::{TestRun, Toolchain};
 pub use stats::{
-    compute_stats, pattern_progress, problem_progress, weak_topics, PatternProgress,
-    PerformanceStats, ProblemProgress, TopicStat,
+    compute_stats, design_progress, pattern_progress, problem_progress, weak_topics,
+    DesignProgress, PatternProgress, PerformanceStats, ProblemProgress, TopicStat,
 };
 pub use store::{Goal, Settings};
 pub use streaks::{compute_goal_progress, compute_streaks, DayActivity, GoalProgress, StreakStats};
 pub use types::{
-    CategoryInfo, Difficulty, Exercise, Implementation, Language, Lesson, Metrics, Mode,
-    PatternInfo, Problem, SessionRecord,
+    CategoryInfo, Coverage, DesignBrief, DesignRecord, Difficulty, Exercise, Grade, Implementation,
+    ItemVerdict, Language, Lesson, Metrics, Mode, PatternInfo, Problem, RubricItem, SessionRecord,
 };
 
 /// Days of history the activity calendar covers.
@@ -136,6 +138,79 @@ pub fn lessons() -> Vec<LessonSummary> {
             practice: l.practice,
         })
         .collect()
+}
+
+/// A brief as the design list shows it: no scenario, no rubric, no notes.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DesignSummary {
+    pub id: String,
+    pub title: String,
+    pub category: String,
+    pub difficulty: Difficulty,
+    pub topics: Vec<String>,
+    pub source: String,
+    /// How many points the answer will be judged on.
+    pub rubric_points: usize,
+    pub progress: Option<DesignProgress>,
+}
+
+pub fn designs() -> Vec<DesignSummary> {
+    let progress = design_progress(&store::read_design_history());
+    catalog::all_designs()
+        .into_iter()
+        .map(|b| DesignSummary {
+            rubric_points: b.rubric.len(),
+            progress: progress.get(&b.id).cloned(),
+            id: b.id,
+            title: b.title,
+            category: b.category,
+            difficulty: b.difficulty,
+            topics: b.topics,
+            source: b.source,
+        })
+        .collect()
+}
+
+/// What the UI reports when a design session is filed.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FinishedDesign {
+    pub brief_id: String,
+    pub started_at: i64,
+    pub duration_ms: i64,
+    /// The last grade the answer was given. The score is recomputed from its
+    /// verdicts here rather than trusted, for the same reason the grader is
+    /// never asked for a number: one place decides what a rubric is worth.
+    pub grade: Grade,
+    pub revisions: u32,
+    pub revealed: bool,
+    pub words: usize,
+}
+
+/// Persist a graded design session and hand back the refreshed list.
+pub fn record_design(finished: FinishedDesign) -> Result<Vec<DesignSummary>> {
+    let brief = catalog::find_design(&finished.brief_id)
+        .ok_or_else(|| anyhow::anyhow!("no design brief with id \"{}\"", finished.brief_id))?;
+    let grade = finished.grade;
+    let record = DesignRecord {
+        id: format!("{}-{}", finished.started_at, brief.id),
+        brief_id: brief.id.clone(),
+        brief_title: brief.title.clone(),
+        category: brief.category.clone(),
+        difficulty: brief.difficulty,
+        started_at: finished.started_at,
+        duration_ms: finished.duration_ms.max(0),
+        score: Grade::score_of(&grade.items),
+        covered: grade.count(Coverage::Covered),
+        partial: grade.count(Coverage::Partial),
+        missing: grade.count(Coverage::Missing),
+        revisions: finished.revisions,
+        revealed: finished.revealed,
+        words: finished.words,
+    };
+    store::append_design_record(record)?;
+    Ok(designs())
 }
 
 /// What the UI reports when a session ends.

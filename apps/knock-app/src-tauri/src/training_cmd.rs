@@ -2,7 +2,7 @@
 //! every derived number live in `knock_core::training`, so the CLI and an agent
 //! over MCP get the same answers without this file being involved.
 
-use knock_core::training::{self, catalog, coach, generate, llm, runner, store};
+use knock_core::training::{self, catalog, coach, design, generate, llm, runner, store};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::Emitter;
 
@@ -221,4 +221,78 @@ pub fn training_delete_lesson(id: String) -> Result<Vec<training::LessonSummary>
         return Err(format!("\"{id}\" is not one of your own lessons"));
     }
     Ok(training::lessons())
+}
+
+#[tauri::command]
+pub fn training_designs() -> Vec<training::DesignSummary> {
+    training::designs()
+}
+
+#[tauri::command]
+pub fn training_design_categories() -> Vec<training::CategoryInfo> {
+    catalog::design_categories()
+}
+
+/// The brief to work on. The reference notes are not in it: they are this
+/// exercise's solution, and they are fetched only when the user asks.
+#[tauri::command]
+pub fn training_design(id: String) -> Result<design::DesignTask, String> {
+    catalog::find_design(&id)
+        .map(design::DesignTask::from)
+        .ok_or_else(|| format!("no design brief with id \"{id}\""))
+}
+
+#[tauri::command]
+pub fn training_design_reference(id: String) -> Result<String, String> {
+    catalog::find_design(&id)
+        .map(|b| b.reference)
+        .ok_or_else(|| format!("no design brief with id \"{id}\""))
+}
+
+/// Judge an answer against the brief's rubric. A failing point is a result, not
+/// an error: only an unreachable model or an empty answer rejects.
+#[tauri::command]
+pub async fn training_design_evaluate(
+    id: String,
+    answer: String,
+    locale: Option<String>,
+) -> Result<training::Grade, String> {
+    let brief =
+        catalog::find_design(&id).ok_or_else(|| format!("no design brief with id \"{id}\""))?;
+    let locale = locale.unwrap_or_else(|| store::read_settings().locale);
+    design::grade(&brief, &answer, &locale)
+        .await
+        .map_err(err_to_string)
+}
+
+#[tauri::command]
+pub fn training_design_record(
+    session: training::FinishedDesign,
+) -> Result<Vec<training::DesignSummary>, String> {
+    training::record_design(session).map_err(err_to_string)
+}
+
+/// Write a new brief with the model. Progress arrives on `GENERATE_EVENT`: the
+/// brief is graded against its own rubric before it is kept, which is most of
+/// the wait.
+#[tauri::command]
+pub async fn training_generate_design(
+    app: tauri::AppHandle,
+    request: design::DesignRequest,
+) -> Result<training::DesignBrief, String> {
+    let now = now_ms();
+    design::generate_design(&request, now, |progress| {
+        let _ = app.emit(GENERATE_EVENT, &progress);
+    })
+    .await
+    .map_err(err_to_string)
+}
+
+#[tauri::command]
+pub fn training_delete_design(id: String) -> Result<Vec<training::DesignSummary>, String> {
+    let removed = store::delete_design(&id).map_err(err_to_string)?;
+    if !removed {
+        return Err(format!("\"{id}\" is not one of your own briefs"));
+    }
+    Ok(training::designs())
 }

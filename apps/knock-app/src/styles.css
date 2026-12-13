@@ -6781,3 +6781,96 @@ textarea {
   resize: vertical;
 }
 .practice-assist-note { padding: 4px 10px; font-size: 11px; color: var(--text-faint); }
+
+/* Design practice: the brief, your answer, and the rubric being judged. */
+.design {
+  display: grid;
+  grid-template-columns: minmax(260px, 1.1fr) 1.6fr minmax(260px, 1.1fr);
+  gap: 0;
+  height: 100%;
+  min-height: 0;
+}
+.design-brief,
+.design-rubric {
+  min-width: 0;
+  overflow-y: auto;
+  padding: 12px 14px;
+  font-size: 12px;
+}
+.design-rubric { border-left: 1px solid var(--border); }
+.design-brief { border-right: 1px solid var(--border); }
+.design-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.design-head h3 { margin: 0; font-size: 13px; flex: 1; min-width: 0; }
+.design-brief h4,
+.design-rubric h4 {
+  margin: 14px 0 6px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-dim);
+}
+.design-list { margin: 0; padding-left: 16px; line-height: 1.65; color: var(--text-dim); }
+.design-list li { margin-bottom: 4px; }
+.design-reference {
+  margin-top: 16px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.design-answer { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.design-answer-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.design-words { font-family: var(--mono); font-size: 10px; color: var(--text-faint); }
+.design-answer-head .primary { margin-left: auto; }
+.design-editor {
+  flex: 1;
+  min-height: 0;
+  resize: none;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  padding: 14px 16px;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+
+.design-rubric-head { display: flex; align-items: baseline; gap: 8px; }
+.design-rubric-head h4 { margin: 0; flex: 1; }
+.design-score { font-family: var(--mono); font-size: 20px; font-weight: 600; }
+.design-score.strong, .train-stat-value.strong { color: var(--ok, #4f9d5b); }
+.design-score.fair, .train-stat-value.fair { color: var(--warn, #c69026); }
+.design-score.weak, .train-stat-value.weak { color: var(--danger, #c0564f); }
+.design-summary { margin: 8px 0 0; color: var(--text-dim); line-height: 1.6; }
+.design-points { list-style: none; margin: 8px 0 0; padding: 0; }
+.design-points li {
+  padding: 8px 0 8px 10px;
+  border-left: 2px solid var(--border);
+  margin-bottom: 6px;
+}
+.design-points li.verdict-covered { border-left-color: var(--ok, #4f9d5b); }
+.design-points li.verdict-partial { border-left-color: var(--warn, #c69026); }
+.design-points li.verdict-missing { border-left-color: var(--danger, #c0564f); }
+.design-point-head { display: flex; gap: 6px; align-items: baseline; }
+.design-mark { font-family: var(--mono); color: var(--text-dim); }
+.design-point-detail { margin: 4px 0 0; color: var(--text-faint); line-height: 1.55; }
+.design-point-comment { margin: 6px 0 0; color: var(--text-dim); line-height: 1.6; }
+
+.train-brief-row { display: flex; align-items: stretch; }
+.train-brief-row .train-problem { flex: 1; min-width: 0; }
+.design-chip {
+  font-family: var(--mono);
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+}
+.design-chip.strong { border-color: var(--ok, #4f9d5b); color: var(--ok, #4f9d5b); }
+.design-chip.fair { border-color: var(--warn, #c69026); color: var(--warn, #c69026); }
+.design-chip.weak { border-color: var(--danger, #c0564f); color: var(--danger, #c0564f); }

@@ -339,3 +339,143 @@ pub struct Lesson {
     #[serde(default)]
     pub practice: Vec<String>,
 }
+
+/// One point a design answer has to address.
+///
+/// The rubric is what the grader judges against, so it is also what the brief
+/// promises to be about: a brief whose rubric asks for something its scenario
+/// never mentions is a broken brief, not a hard one.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RubricItem {
+    pub id: String,
+    pub title: String,
+    /// What a complete answer says about this point.
+    pub detail: String,
+}
+
+/// A system-design or architecture exercise: prose in, prose out, judged
+/// against a rubric because there is no test runner for a trade-off.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DesignBrief {
+    pub id: String,
+    pub title: String,
+    /// `system-design` or `architecture`.
+    pub category: String,
+    pub difficulty: Difficulty,
+    /// Markdown: the situation, in the words a colleague would use.
+    pub scenario: String,
+    /// What the thing must do.
+    pub requirements: Vec<String>,
+    /// The numbers and limits that make the design choices real.
+    pub constraints: Vec<String>,
+    pub rubric: Vec<RubricItem>,
+    /// Markdown notes on what a strong answer covers. Held back until the user
+    /// asks for it, the way a problem's solution is.
+    pub reference: String,
+    #[serde(default)]
+    pub topics: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub order: Option<i64>,
+    #[serde(default = "builtin_source")]
+    pub source: String,
+}
+
+/// How well one rubric point was answered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Coverage {
+    Covered,
+    Partial,
+    Missing,
+}
+
+impl Coverage {
+    pub fn from_id(id: &str) -> Option<Self> {
+        match id.trim().to_ascii_lowercase().as_str() {
+            "covered" | "yes" | "full" | "complete" => Some(Coverage::Covered),
+            "partial" | "partially" | "some" => Some(Coverage::Partial),
+            "missing" | "no" | "none" | "absent" => Some(Coverage::Missing),
+            _ => None,
+        }
+    }
+
+    /// What the point is worth towards the score, in halves.
+    fn halves(self) -> u32 {
+        match self {
+            Coverage::Covered => 2,
+            Coverage::Partial => 1,
+            Coverage::Missing => 0,
+        }
+    }
+}
+
+/// The grader's verdict on one rubric point.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ItemVerdict {
+    pub id: String,
+    pub title: String,
+    pub verdict: Coverage,
+    /// One or two sentences: what the answer said, and what it left out.
+    pub comment: String,
+}
+
+/// A graded design answer.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Grade {
+    /// 0–100, derived here from the verdicts. The model is asked to judge the
+    /// points, never to put a number on the whole answer: a score it invents
+    /// drifts between runs and cannot be compared with the last attempt.
+    pub score: u8,
+    pub items: Vec<ItemVerdict>,
+    pub strengths: Vec<String>,
+    pub gaps: Vec<String>,
+    /// What an interviewer would ask next.
+    pub questions: Vec<String>,
+    pub summary: String,
+}
+
+impl Grade {
+    /// Score the verdicts: a covered point counts whole, a partial one half.
+    pub fn score_of(items: &[ItemVerdict]) -> u8 {
+        if items.is_empty() {
+            return 0;
+        }
+        let got: u32 = items.iter().map(|i| i.verdict.halves()).sum();
+        let max = items.len() as u32 * 2;
+        ((got * 100 + max / 2) / max).min(100) as u8
+    }
+
+    pub fn count(&self, verdict: Coverage) -> usize {
+        self.items.iter().filter(|i| i.verdict == verdict).count()
+    }
+}
+
+/// A finished design session, as it is persisted. Kept apart from
+/// `SessionRecord`: there is no language here, and no keystroke to measure, so
+/// folding these into the typing history would deflate every number in it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DesignRecord {
+    pub id: String,
+    pub brief_id: String,
+    pub brief_title: String,
+    pub category: String,
+    pub difficulty: Difficulty,
+    /// Unix milliseconds.
+    pub started_at: i64,
+    pub duration_ms: i64,
+    pub score: u8,
+    pub covered: usize,
+    pub partial: usize,
+    pub missing: usize,
+    /// How many times the answer was graded before it was filed.
+    pub revisions: u32,
+    /// Whether the reference notes were read before filing.
+    pub revealed: bool,
+    /// Length of the answer, in words.
+    pub words: usize,
+}

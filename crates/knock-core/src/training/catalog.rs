@@ -5,12 +5,17 @@ use anyhow::{anyhow, Context, Result};
 use std::path::Path;
 
 use super::store;
-use super::types::{CategoryInfo, Difficulty, Exercise, Language, Lesson, PatternInfo, Problem};
+use super::types::{
+    CategoryInfo, DesignBrief, Difficulty, Exercise, Language, Lesson, PatternInfo, Problem,
+};
 
 const BUNDLED_PROBLEMS: &str = include_str!("../../assets/training/problems.json");
 const BUNDLED_PATTERNS: &str = include_str!("../../assets/training/patterns.json");
 const BUNDLED_LESSONS: &str = include_str!("../../assets/training/lessons.json");
 const BUNDLED_CATEGORIES: &str = include_str!("../../assets/training/lesson-categories.json");
+const BUNDLED_DESIGNS: &str = include_str!("../../assets/training/designs.json");
+const BUNDLED_DESIGN_CATEGORIES: &str =
+    include_str!("../../assets/training/design-categories.json");
 
 /// The interview patterns, in the order they are usually studied: each one
 /// assumes the ones above it. That ordering is what makes the catalogue a study
@@ -42,6 +47,52 @@ pub fn bundled_problems() -> Vec<Problem> {
 
 pub fn bundled_lessons() -> Vec<Lesson> {
     serde_json::from_str(BUNDLED_LESSONS).expect("bundled lessons.json is valid")
+}
+
+/// The two halves of design practice. Separate from the lesson categories:
+/// a brief is not a lesson and does not belong in the same list.
+pub fn design_categories() -> Vec<CategoryInfo> {
+    serde_json::from_str(BUNDLED_DESIGN_CATEGORIES)
+        .expect("bundled design-categories.json is valid")
+}
+
+pub fn bundled_designs() -> Vec<DesignBrief> {
+    serde_json::from_str(BUNDLED_DESIGNS).expect("bundled designs.json is valid")
+}
+
+/// Every brief: bundled first, then the user's own, in study order. A user
+/// brief reusing a bundled id replaces it.
+pub fn all_designs() -> Vec<DesignBrief> {
+    all_designs_in(&store::designs_dir())
+}
+
+pub fn all_designs_in(dir: &Path) -> Vec<DesignBrief> {
+    let mut out = bundled_designs();
+    for added in store::read_designs(dir) {
+        match out.iter().position(|b| b.id == added.id) {
+            Some(i) => out[i] = added,
+            None => out.push(added),
+        }
+    }
+    let order: Vec<String> = design_categories().into_iter().map(|c| c.id).collect();
+    let rank = |category: &str| {
+        order
+            .iter()
+            .position(|c| c == category)
+            .unwrap_or(order.len())
+    };
+    out.sort_by(|a, b| {
+        rank(&a.category)
+            .cmp(&rank(&b.category))
+            .then(a.difficulty.order().cmp(&b.difficulty.order()))
+            .then(a.order.unwrap_or(0).cmp(&b.order.unwrap_or(0)))
+            .then(a.title.cmp(&b.title))
+    });
+    out
+}
+
+pub fn find_design(id: &str) -> Option<DesignBrief> {
+    all_designs().into_iter().find(|b| b.id == id)
 }
 
 /// Every problem: the bundled catalogue, then the user's own, sorted into

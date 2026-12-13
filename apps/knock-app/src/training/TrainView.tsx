@@ -3,6 +3,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { CodeBlock } from "./CodeBlock";
 import { CoachPane } from "./CoachPane";
+import { DesignView } from "./DesignView";
+import { scoreBand } from "./designAnswer";
 import { StudioPane } from "./StudioPane";
 import { markdownToHtml } from "../notesMarkdown";
 import { t } from "../i18n";
@@ -13,7 +15,10 @@ import {
   DIFFICULTY_BADGE,
   LANGUAGE_LABELS,
   type CategoryInfo,
+  type DesignSummary,
+  type DesignTask,
   type Exercise,
+  type Grade,
   type Lesson,
   type LessonSummary,
   type Mode,
@@ -56,14 +61,25 @@ type Pane =
   | { kind: "coach" }
   | { kind: "practice"; exercise: Exercise; mode: Mode }
   | { kind: "summary"; exercise: Exercise; mode: Mode; metrics: Metrics; durationMs: number }
-  | { kind: "lesson"; lesson: Lesson };
+  | { kind: "lesson"; lesson: Lesson }
+  | { kind: "design"; task: DesignTask }
+  | {
+      kind: "design-summary";
+      task: DesignTask;
+      grade: Grade;
+      revisions: number;
+      durationMs: number;
+    };
 
 export function TrainView() {
   const [data, setData] = useState<Overview | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<"practice" | "learn">("practice");
+  const [tab, setTab] = useState<"practice" | "learn" | "design">("practice");
   const [lessons, setLessons] = useState<LessonSummary[]>([]);
   const [categories, setCategories] = useState<CategoryInfo[]>([]);
+  const [designs, setDesigns] = useState<DesignSummary[]>([]);
+  const [designCategories, setDesignCategories] = useState<CategoryInfo[]>([]);
+  const [deletingBrief, setDeletingBrief] = useState<DesignSummary | null>(null);
   const [pane, setPane] = useState<Pane>({ kind: "dashboard" });
   const [picking, setPicking] = useState<ProblemSummary | null>(null);
   const [deleting, setDeleting] = useState<ProblemSummary | null>(null);
@@ -99,6 +115,70 @@ export function TrainView() {
     if (tab !== "learn" && pane.kind !== "studio") return;
     void loadLessons();
   }, [tab, pane.kind, lessons.length, loadLessons]);
+
+  const loadDesigns = useCallback(async () => {
+    try {
+      const [list, cats] = await Promise.all([api.designs(), api.designCategories()]);
+      setDesigns(list);
+      setDesignCategories(cats);
+    } catch (e) {
+      setError(String(e));
+    }
+  }, []);
+
+  // Same reason as the lessons: the Studio offers the categories, so it needs
+  // them before the design tab has ever been opened.
+  useEffect(() => {
+    if (designs.length > 0) return;
+    if (tab !== "design" && pane.kind !== "studio") return;
+    void loadDesigns();
+  }, [tab, pane.kind, designs.length, loadDesigns]);
+
+  async function openDesign(id: string) {
+    try {
+      setPane({ kind: "design", task: await api.design(id) });
+    } catch (e) {
+      setError(String(e));
+    }
+  }
+
+  async function fileDesign(
+    task: DesignTask,
+    result: { grade: Grade; revisions: number; revealed: boolean; words: number; durationMs: number },
+  ) {
+    try {
+      setDesigns(
+        await api.recordDesign({
+          briefId: task.id,
+          startedAt: Date.now() - result.durationMs,
+          durationMs: result.durationMs,
+          grade: result.grade,
+          revisions: result.revisions,
+          revealed: result.revealed,
+          words: result.words,
+        }),
+      );
+    } catch (e) {
+      setError(String(e));
+    }
+    setPane({
+      kind: "design-summary",
+      task,
+      grade: result.grade,
+      revisions: result.revisions,
+      durationMs: result.durationMs,
+    });
+  }
+
+  async function removeBrief(brief: DesignSummary) {
+    setDeletingBrief(null);
+    try {
+      setDesigns(await api.deleteDesign(brief.id));
+      setPane({ kind: "dashboard" });
+    } catch (e) {
+      setError(String(e));
+    }
+  }
 
   async function start(problem: ProblemSummary, language: string, mode: Mode) {
     setPicking(null);
@@ -191,14 +271,23 @@ export function TrainView() {
           <button className={tab === "learn" ? "active" : ""} onClick={() => setTab("learn")}>
             {t("Learn")}
           </button>
+          <button className={tab === "design" ? "active" : ""} onClick={() => setTab("design")}>
+            {t("Design")}
+          </button>
         </div>
         <input
           className="train-filter"
           value={filter}
-          placeholder={tab === "practice" ? t("Filter problems…") : t("Filter lessons…")}
+          placeholder={
+            tab === "practice"
+              ? t("Filter problems…")
+              : tab === "learn"
+                ? t("Filter lessons…")
+                : t("Filter briefs…")
+          }
           onChange={(e) => setFilter(e.target.value)}
         />
-        {tab === "practice" ? (
+        {tab === "practice" && (
           <Catalog
             data={data}
             filter={filter}
@@ -207,12 +296,22 @@ export function TrainView() {
             onStudio={() => setPane({ kind: "studio" })}
             onCoach={() => setPane({ kind: "coach" })}
           />
-        ) : (
+        )}
+        {tab === "learn" && (
           <LessonList
             lessons={lessons}
             categories={categories}
             filter={filter}
             onOpen={openLesson}
+          />
+        )}
+        {tab === "design" && (
+          <DesignList
+            designs={designs}
+            categories={designCategories}
+            filter={filter}
+            onOpen={(id) => void openDesign(id)}
+            onDelete={setDeletingBrief}
           />
         )}
       </div>
@@ -234,6 +333,12 @@ export function TrainView() {
             onOpenLesson={(id) => {
               setTab("learn");
               void openLesson(id);
+            }}
+            designCategories={designCategories}
+            onDesignsChanged={() => void loadDesigns()}
+            onOpenDesign={(id) => {
+              setTab("design");
+              void openDesign(id);
             }}
           />
         )}
@@ -263,6 +368,22 @@ export function TrainView() {
             onClose={() => setPane({ kind: "dashboard" })}
           />
         )}
+        {pane.kind === "design" && (
+          <DesignView
+            key={pane.task.id}
+            task={pane.task}
+            locale={data.settings.locale}
+            onFinish={(result) => void fileDesign(pane.task, result)}
+            onExit={() => setPane({ kind: "dashboard" })}
+          />
+        )}
+        {pane.kind === "design-summary" && (
+          <DesignSummaryPane
+            pane={pane}
+            onAgain={() => void openDesign(pane.task.id)}
+            onClose={() => setPane({ kind: "dashboard" })}
+          />
+        )}
         {pane.kind === "lesson" && (
           <LessonPane
             lesson={pane.lesson}
@@ -278,6 +399,15 @@ export function TrainView() {
           onStart={(language, mode) => void start(picking, language, mode)}
           onDelete={() => setDeleting(picking)}
           onCancel={() => setPicking(null)}
+        />
+      )}
+      {deletingBrief && (
+        <ConfirmDialog
+          title="Delete this brief"
+          message="It was generated into your store rather than bundled with the app, so deleting it removes it for good. Graded attempts stay."
+          confirmLabel="Delete it"
+          onConfirm={() => void removeBrief(deletingBrief)}
+          onCancel={() => setDeletingBrief(null)}
         />
       )}
       {deleting && (
@@ -861,6 +991,137 @@ function StartPicker({
             {t("Start")}
           </button>
         </div>
+      </div>
+    </div>
+  );
+}
+
+/** The briefs, grouped into system design and architecture. */
+function DesignList({
+  designs,
+  categories,
+  filter,
+  onOpen,
+  onDelete,
+}: {
+  designs: DesignSummary[];
+  categories: CategoryInfo[];
+  filter: string;
+  onOpen: (id: string) => void;
+  onDelete: (brief: DesignSummary) => void;
+}) {
+  const needle = filter.trim().toLowerCase();
+  const groups = useMemo(() => {
+    const byCategory = new Map<string, DesignSummary[]>();
+    for (const brief of designs) {
+      if (
+        needle &&
+        !brief.title.toLowerCase().includes(needle) &&
+        !brief.topics.some((topic) => topic.toLowerCase().includes(needle))
+      ) {
+        continue;
+      }
+      const list = byCategory.get(brief.category) ?? [];
+      list.push(brief);
+      byCategory.set(brief.category, list);
+    }
+    const order = [...categories.map((c) => c.id), ...byCategory.keys()];
+    return [...new Set(order)]
+      .filter((id) => byCategory.has(id))
+      .map((id) => ({
+        id,
+        info: categories.find((c) => c.id === id),
+        briefs: byCategory.get(id) ?? [],
+      }));
+  }, [designs, categories, needle]);
+
+  return (
+    <div className="train-list">
+      {groups.map((group) => (
+        <div key={group.id} className="train-group">
+          <div className="train-group-head" title={group.info?.description}>
+            <span className="train-group-label">{group.info?.label ?? t("Other")}</span>
+            <span className="train-group-count">{group.briefs.length}</span>
+          </div>
+          {group.briefs.map((brief) => (
+            <div key={brief.id} className="train-brief-row">
+              <button
+                className="train-problem"
+                onClick={() => onOpen(brief.id)}
+                title={brief.topics.join(", ")}
+              >
+                <span className={`train-badge ${brief.difficulty}`}>
+                  {DIFFICULTY_BADGE[brief.difficulty]}
+                </span>
+                <span className="train-problem-title">{brief.title}</span>
+                {brief.progress && (
+                  <span className={`design-chip ${scoreBand(brief.progress.bestScore)}`}>
+                    {brief.progress.bestScore}
+                  </span>
+                )}
+              </button>
+              {brief.source !== "builtin" && (
+                <button
+                  className="train-start-delete"
+                  title={t("Delete it")}
+                  onClick={() => onDelete(brief)}
+                >
+                  ×
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      ))}
+      {groups.length === 0 && (
+        <div className="train-empty">
+          {designs.length === 0 ? t("Loading…") : t("Nothing matches.")}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function DesignSummaryPane({
+  pane,
+  onAgain,
+  onClose,
+}: {
+  pane: { task: DesignTask; grade: Grade; revisions: number; durationMs: number };
+  onAgain: () => void;
+  onClose: () => void;
+}) {
+  const { task, grade, revisions, durationMs } = pane;
+  const covered = grade.items.filter((i) => i.verdict === "covered").length;
+  return (
+    <div className="train-summary">
+      <h2>{task.title}</h2>
+      <div className="train-summary-grid">
+        <div className="train-stat">
+          <span className={`train-stat-value ${scoreBand(grade.score)}`}>{grade.score}</span>
+          <span className="train-stat-label">{t("score")}</span>
+        </div>
+        <div className="train-stat">
+          <span className="train-stat-value">
+            {covered}/{grade.items.length}
+          </span>
+          <span className="train-stat-label">{t("points covered")}</span>
+        </div>
+        <div className="train-stat">
+          <span className="train-stat-value">{formatDuration(durationMs)}</span>
+          <span className="train-stat-label">{t("time")}</span>
+        </div>
+        <div className="train-stat">
+          <span className="train-stat-value">{revisions}</span>
+          <span className="train-stat-label">{t("gradings")}</span>
+        </div>
+      </div>
+      {grade.summary && <p className="design-summary">{grade.summary}</p>}
+      <div className="train-summary-actions">
+        <button className="primary" onClick={onAgain}>
+          {t("Again")}
+        </button>
+        <button onClick={onClose}>{t("Done")}</button>
       </div>
     </div>
   );

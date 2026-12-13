@@ -1,0 +1,662 @@
+[
+  {
+    "id": "link-shortener",
+    "title": "A link shortener",
+    "category": "system-design",
+    "difficulty": "easy",
+    "order": 10,
+    "topics": [
+      "hashing",
+      "caching",
+      "storage"
+    ],
+    "scenario": "Marketing wants short links for every campaign: `k.to/3xZa9` lands on a long\nURL with tracking parameters. They also want to see how many people clicked,\nbroken down by day, and they want to pick the short code themselves for the big\ncampaigns.\n\nTwo engineers will build it in a quarter. It will run next to services you\nalready operate, so a design that needs a new kind of database has to earn it.",
+    "requirements": [
+      "Create a short link for a long URL, optionally with a chosen alias.",
+      "Redirect a short code to its target.",
+      "Count clicks per link per day, visible in a dashboard the next morning.",
+      "A code, once handed out, resolves to the same URL forever.",
+      "Expire a link on a date, or disable it immediately when abuse is reported."
+    ],
+    "constraints": [
+      "500 new links a day, 50 million redirects a day, peaking at 20x the average during a campaign send.",
+      "Redirect latency under 50 ms at the 99th percentile.",
+      "A lost click count is tolerable; a wrong redirect is not.",
+      "One small team: no more than two datastores in the final design."
+    ],
+    "rubric": [
+      {
+        "id": "api-surface",
+        "title": "The API, and what it promises",
+        "detail": "Endpoints for create, resolve and disable, with the status codes the redirect uses (301 versus 302 and why), and what happens on a collision or an unknown code."
+      },
+      {
+        "id": "code-generation",
+        "title": "How short codes are made",
+        "detail": "A concrete scheme — counter in base62, random with a uniqueness check, or a hash — with its collision behaviour and why custom aliases do not break it."
+      },
+      {
+        "id": "data-model",
+        "title": "Storage and the access pattern",
+        "detail": "What the row looks like, what is the primary key, and why that key matches the dominant query (code to URL), not the human one (list my links)."
+      },
+      {
+        "id": "read-path",
+        "title": "The read path under 50 ms",
+        "detail": "Cache placement and what is cached, the hit ratio the design leans on, and what a cache miss or a cold cache costs."
+      },
+      {
+        "id": "click-counting",
+        "title": "Counting clicks without slowing the redirect",
+        "detail": "The write is 100,000x the create rate: batching, a queue, or probabilistic counting, and the accuracy that choice gives up."
+      },
+      {
+        "id": "abuse-and-failure",
+        "title": "Abuse, expiry and what breaks first",
+        "detail": "Immediate disabling across caches, link expiry, and the named bottleneck when traffic is 20x — plus the first thing that would be scaled."
+      }
+    ],
+    "reference": "**Shape.** Three endpoints: `POST /links` (long URL, optional alias, optional\nexpiry), `GET /:code` (the redirect), `DELETE /links/:code`. Everything else is\na dashboard query.\n\n**The redirect code.** Use **302**, not 301. A 301 is cached by the browser\nforever, which makes disabling a link impossible and also kills your click\ncount — the second click never reaches you. 302 with `Cache-Control: no-store`\nkeeps both.\n\n**Codes.** A shared counter in base62 gives 6 characters up to 56 billion links\nand never collides, but it also makes links guessable and leaks your volume.\nWith 500 links a day, the simplest honest answer is 7 random base62 characters\nplus a conditional insert: at 180k links a year against 3.5 trillion codes, the\nprobability of ever seeing a collision is negligible, and the insert catches it\nanyway. Custom aliases go in the same table as a normal row — they are just\ncodes you did not generate — reserving a small deny list (`admin`, `api`) up\nfront.\n\n**Storage.** One table keyed by `code`: `code → {url, created_at, expires_at,\ndisabled, owner}`. That key is the whole point: the dominant query is \"give me\nthe URL for this code\", which is a primary-key lookup in any store. \"List my\nlinks\" is a secondary index on `owner`, and it is a dashboard query — it may be\nslow. 500 links a day is a few hundred megabytes a decade; this is Postgres,\nnot a new datastore.\n\n**Reads.** 50 million redirects a day is ~600/s average, ~12,000/s at a 20x\npeak. Put the mapping in a cache (Redis, or the app's own memory with a short\nTTL) keyed by code; the working set during a campaign is a handful of links, so\nhit rates are near 1. A miss is one primary-key read. Disabling writes through\nthe cache and deletes the key, which is why disable is an explicit endpoint and\nnot a row update you hope someone notices.\n\n**Click counts.** Do not write a row per click. Increment a counter in Redis\nunder `clicks:{code}:{yyyy-mm-dd}` and flush to the warehouse every minute, or\nemit to a queue and aggregate there. The requirement says counts are visible\nthe next morning and a lost click is tolerable — that sentence is what buys you\nthe right to batch. Say so explicitly; a design that writes 50 million rows a\nday to the same Postgres has spent the whole budget on the least important\nfeature.\n\n**What breaks first.** At 20x, the cache is fine and the counter flush is fine;\nthe first thing to hurt is connection pressure on the redirect service, which\nis a stateless scale-out. The real risk is a campaign pointing at a single code\nthat was just disabled — a stampede of misses — which is why a negative result\nis cached too.",
+    "source": "builtin"
+  },
+  {
+    "id": "rate-limiter",
+    "title": "An API rate limiter",
+    "category": "system-design",
+    "difficulty": "easy",
+    "order": 20,
+    "topics": [
+      "concurrency",
+      "caching",
+      "distributed-systems"
+    ],
+    "scenario": "Your public API has started falling over when one customer runs a backfill.\nProduct has agreed on plan limits — 60 requests a minute on free, 6,000 on\npaid — and you have to enforce them across a fleet of 40 stateless API servers\nbehind a load balancer.\n\nSupport's first question will be \"why was I throttled?\", so whatever you build\nhas to be explainable to a customer reading response headers.",
+    "requirements": [
+      "Enforce a per-API-key limit over a rolling window.",
+      "Allow a short burst above the average rate without letting a backfill through.",
+      "Tell the client what the limit is, what is left, and when to retry.",
+      "Different limits per plan, changeable without a deploy.",
+      "Exempt internal callers and a named allow list."
+    ],
+    "constraints": [
+      "40 API servers, any of which can serve any request; no sticky sessions.",
+      "The check runs on every request and may not add more than 2 ms at p99.",
+      "The limiter's own store may fail; the API may not go down with it.",
+      "Limits are per key, and the busiest key is 100x the median."
+    ],
+    "rubric": [
+      {
+        "id": "algorithm",
+        "title": "The algorithm, and what it gets wrong",
+        "detail": "Fixed window, sliding log, sliding counter or token bucket — named, with its memory cost and its edge behaviour (the double-burst at a fixed window boundary, for instance)."
+      },
+      {
+        "id": "placement",
+        "title": "Where the check runs",
+        "detail": "Gateway, sidecar or in-process, and the trade-off between accuracy and the latency budget; whether a per-node share of the limit is good enough."
+      },
+      {
+        "id": "shared-state",
+        "title": "Shared state across 40 nodes",
+        "detail": "The store, the atomicity of the read-modify-write (a Lua script, INCR with expiry, or CAS), and what two concurrent requests to the same key do."
+      },
+      {
+        "id": "burst-and-clock",
+        "title": "Bursts and time",
+        "detail": "How a burst allowance is expressed, and whose clock decides the window — including what clock skew between nodes does to the answer."
+      },
+      {
+        "id": "degradation",
+        "title": "When the limiter's store is down",
+        "detail": "Fail open or fail closed, stated as a decision with its consequence, plus the local fallback that keeps the worst case bounded."
+      },
+      {
+        "id": "contract",
+        "title": "What the client sees",
+        "detail": "429 with `Retry-After` and the `RateLimit-*` headers, and the plan lookup path that keeps limits changeable without a deploy."
+      }
+    ],
+    "reference": "**Algorithm.** Token bucket is the right default: it is two numbers per key\n(tokens, last refill), it expresses \"6,000 a minute with a 600 burst\" directly,\nand it has no boundary artefact. A fixed window is cheaper to explain but lets\na client send 2x the limit across a boundary — 60 at 11:59:59 and 60 at\n12:00:00. A sliding log is exact and costs a timestamp per request, which the\n100x key will not forgive. Say the number: 40 nodes, a million keys, two\nintegers each is tens of megabytes.\n\n**Placement.** At the gateway, in front of the 40 servers, so a throttled\nrequest never touches application code. The check must be one round trip:\nRedis with a Lua script that refills and decrements atomically, p99 well inside\n2 ms on a local network. The in-process alternative — each node allows\n`limit/40` — needs no shared state and no round trip, but it is wrong whenever\ntraffic is unbalanced, which the load balancer does not guarantee per key. A\nreasonable hybrid: in-process for the free tier (where being off by a few is\nharmless) and shared state for paid.\n\n**Atomicity.** `INCR` plus `EXPIRE` is two commands and a race: a crash between\nthem leaves a key with no TTL, which permanently bans a customer. One Lua\nscript, or `SET key value EX ttl NX` followed by `INCR`, makes it one\nround trip and one atomic step. Under concurrency, the script serialises per\nkey — Redis is single-threaded per shard — so two requests cannot both see the\nlast token.\n\n**Clocks.** Let the store's clock decide. If each node stamps the window from\nits own clock, skew of a few hundred milliseconds moves requests between\nwindows and makes the limit fuzzy at exactly the moment it matters. Redis\n`TIME` inside the script removes the question.\n\n**Degradation.** Decide, and write it down: for a public API, **fail open** with\na local in-process bucket at a conservative rate. The limiter exists to protect\nthe API from accidents, not to be a security control; making the API unavailable\nwhen Redis is down trades a rare problem for a certain one. If the limit *is*\nprotecting something expensive — a model endpoint that costs real money per\ncall — fail closed instead, and say why the answer flipped.\n\n**The client contract.** `429` with `Retry-After: 30`, plus\n`RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset` on every response,\nnot just the rejections, so a client can slow down before it is cut off. Plans\nlive in a small table cached per node with a short TTL, so changing a limit is\na row update, not a deploy. The allow list is the same lookup with an early\nreturn — and it is the first thing to check, before the bucket, so an internal\ncaller never spends a token.",
+    "source": "builtin"
+  },
+  {
+    "id": "timeline-feed",
+    "title": "A timeline feed",
+    "category": "system-design",
+    "difficulty": "medium",
+    "order": 30,
+    "topics": [
+      "caching",
+      "fanout",
+      "storage"
+    ],
+    "scenario": "You are building the home timeline for a social product: posts from the people\nyou follow, newest first, pulled to refresh. Most accounts follow a few hundred\nothers. A few hundred accounts have millions of followers, and when one of them\nposts, everybody's timeline should show it.\n\nThe first version will serve 2 million daily users. The team has a relational\ndatabase, a cache and a queue, and would rather not add a fourth thing.",
+    "requirements": [
+      "Fetch a user's home timeline, paginated, newest first.",
+      "A new post appears in followers' timelines within seconds.",
+      "Deleting a post removes it from every timeline it reached.",
+      "Timelines survive a cache flush.",
+      "Muting an account hides its posts without rebuilding anything."
+    ],
+    "constraints": [
+      "2 million daily users, 200 million timeline reads a day, 5 million posts a day.",
+      "Reads outnumber writes 40 to 1.",
+      "The 99th-percentile timeline read must stay under 200 ms.",
+      "A post may be up to a minute stale; a deleted post may not linger more than a minute."
+    ],
+    "rubric": [
+      {
+        "id": "fanout-choice",
+        "title": "Fan-out on write or on read",
+        "detail": "The choice, with the arithmetic that justifies it, and why the hybrid exists rather than one of the two being simply right."
+      },
+      {
+        "id": "data-model",
+        "title": "What a timeline is, stored",
+        "detail": "The structure holding a user's timeline, what is in each entry (ids versus whole posts) and why, and how pagination addresses it."
+      },
+      {
+        "id": "celebrity-accounts",
+        "title": "The accounts with millions of followers",
+        "detail": "The specific treatment for high-fanout authors, and how a read merges pushed and pulled sources without showing duplicates."
+      },
+      {
+        "id": "caching",
+        "title": "Cache strategy and rebuilds",
+        "detail": "What lives in cache, what the source of truth is, and how a timeline is rebuilt after eviction without a thundering herd."
+      },
+      {
+        "id": "deletes-and-mutes",
+        "title": "Deletes, mutes and other retractions",
+        "detail": "How a delete reaches timelines that already contain the post, and why muting is cheap — filtering at read time rather than rewriting timelines."
+      },
+      {
+        "id": "staleness",
+        "title": "What is allowed to be stale, and for how long",
+        "detail": "The consistency the design actually offers, tied to the stated budget, and what a user sees during a fan-out lag."
+      }
+    ],
+    "reference": "**The arithmetic first.** 5 million posts a day against 200 million reads is\n40:1 in favour of reads, which argues for doing work on write. Average fan-out\nof a few hundred means ~1.5 billion timeline inserts a day — about 17,000/s —\nwhich is large but is just a list push. Fan-out on read, by contrast, means\nevery timeline read fans out to a few hundred author queries: 200 million reads\n× 300 = 60 billion reads a day. That is the end of the discussion for ordinary\naccounts.\n\n**Push, with a pull exception.** Fan out on write into a per-user timeline, but\nnot for the few hundred accounts with millions of followers: one such post\nwould be millions of inserts, and the list would be stale for minutes anyway.\nThose authors are **pulled**: the read merges the user's pushed timeline with a\nsmall query over the handful of celebrity accounts they follow, both sorted by\nid. The merge is cheap because the celebrity set per user is tiny, and it is\nalso what makes the \"within seconds\" promise true for exactly the posts people\nnotice.\n\n**Structure.** The timeline is a capped list of post ids — not post bodies —\nnewest first, in Redis: `timeline:{user}` holding the last ~800 ids. Ids keep\nthe list small and mean an edited post is never stale. Pagination is by cursor\n(the last id seen), never by offset: offsets shift under insertion and show\nduplicates. The post bodies are a multi-get against the post store, itself\ncached by id with a high hit rate because everyone is reading the same posts.\n\n**Source of truth, and rebuilds.** Redis is a cache, not the record. The\nauthority is the posts table plus the follow graph, so a flushed timeline is\nrebuildable: query the most recent posts from the people this user follows,\nlimit 800, and refill. Guard the rebuild with a per-user lock so one cold user\ndoes not cause a herd of identical queries, and rebuild lazily — on the read\nthat found the key missing.\n\n**Deletes and mutes are different problems.** A delete must take the post out\nof up to millions of lists; doing it synchronously is a second fan-out. Mark\nthe post deleted in the store and let the read path drop ids whose body comes\nback missing or tombstoned — the budget allows a minute, and the body fetch\nalready happens. Mutes and blocks are never written into timelines at all: they\nare a read-time filter against a small per-user set, which is what makes them\ninstant and reversible.\n\n**What the user actually sees.** Timelines are eventually consistent with a\nlag of seconds for ordinary authors and a merge for the big ones. During a\nfan-out lag a follower sees the post late; during a rebuild they see a correct\ntimeline built from the authority. Neither case shows a wrong post, which is\nthe property worth protecting.",
+    "source": "builtin"
+  },
+  {
+    "id": "chat-delivery",
+    "title": "One-to-one chat with receipts",
+    "category": "system-design",
+    "difficulty": "medium",
+    "order": 40,
+    "topics": [
+      "realtime",
+      "ordering",
+      "storage"
+    ],
+    "scenario": "A support product needs real chat between a customer and an agent: messages\narrive without a refresh, both sides see sent, delivered and read, and nothing\nis lost when someone's phone goes through a tunnel.\n\nYou have web clients and a mobile app. The team runs stateless HTTP services\ntoday and has never operated a stateful fleet.",
+    "requirements": [
+      "Deliver a message to the other party within a second while both are connected.",
+      "Keep message order stable for both participants.",
+      "Deliver messages sent while the recipient was offline, on reconnect.",
+      "Show sent, delivered and read per message.",
+      "A resend after a flaky network must not duplicate the message."
+    ],
+    "constraints": [
+      "200,000 concurrent connections at peak, 30 million messages a day.",
+      "Messages are kept for two years and must be searchable by conversation.",
+      "Mobile clients drop and reconnect constantly; a reconnect may not replay the whole history.",
+      "A message, once acknowledged to the sender, may never be lost."
+    ],
+    "rubric": [
+      {
+        "id": "transport",
+        "title": "The connection model",
+        "detail": "WebSocket, SSE or long polling, who holds the 200,000 connections, and how a stateless fleet routes a message to the node holding a given socket."
+      },
+      {
+        "id": "ordering-and-ids",
+        "title": "Ordering and message identity",
+        "detail": "What orders messages — per-conversation sequence, server timestamp, or a sortable id — and why the client's clock cannot be it."
+      },
+      {
+        "id": "durability",
+        "title": "Never losing an acknowledged message",
+        "detail": "The order of persist-then-ack, what the sender's ack means, and the client-supplied idempotency key that makes a resend safe."
+      },
+      {
+        "id": "offline-sync",
+        "title": "Reconnect and catch-up",
+        "detail": "The cursor a client reconnects with, how the backlog is bounded, and what happens when the gap is larger than the backlog."
+      },
+      {
+        "id": "receipts",
+        "title": "Delivered and read, as state",
+        "detail": "Where receipt state lives, who writes it, and why collapsing per-message receipts into a high-water mark per participant is usually enough."
+      },
+      {
+        "id": "scale-and-storage",
+        "title": "Partitioning and two years of history",
+        "detail": "The partition key for both sockets and storage, and the storage choice for 30 million messages a day that still answers a per-conversation query."
+      }
+    ],
+    "reference": "**Transport.** WebSocket, terminated by a thin gateway fleet whose only job is\nholding sockets. The hard part is not the socket; it is that the node holding\nthe recipient's socket is not the node handling the sender's request. Two\nworkable answers: a registry (`user → gateway node`) in Redis plus a direct\nnode-to-node push, or a pub/sub topic per user that every gateway subscribes to\nfor its own connections. The registry is more efficient; pub/sub is far simpler\nand 200,000 connections is small. Pick one and say which, and note the\nfailure case — a stale registry entry pointing at a dead node, fixed by a short\nTTL and a heartbeat.\n\n**Order and identity.** Per-conversation monotonic sequence numbers assigned by\nthe server. Client timestamps cannot order anything: phones are wrong by\nseconds and lie across time zones. A sortable server-side id (ULID or a\nSnowflake) works too and avoids a counter row, at the cost of ties being\nresolved arbitrarily. Both participants sort by the same key, which is what\nmakes \"stable order for both\" true — any design where each side sorts by its\nown arrival time will show different orders.\n\n**Durability.** Persist, then ack. The sequence is: client sends with a\nclient-generated `message_id` (a UUID), the server writes it to durable storage,\nand only then returns the ack carrying the server sequence. If the client never\ngets the ack it resends the same `message_id`, and the write is a conditional\ninsert on that key — the duplicate is swallowed. Delivering to the recipient\nhappens after the write, never instead of it. The one rule: the ack must mean\n\"it is on disk\", not \"I received your bytes\".\n\n**Catch-up.** The client stores the highest sequence it has for each\nconversation and sends it on reconnect; the server returns everything after it,\ncapped (say 200 messages). If the gap is bigger than the cap, return a\n`gap: true` marker and let the client fetch history by page — this is why\nhistory is addressable by cursor, not only pushed. The backlog read is the same\nquery as the history read, which is worth noticing: one code path, not two.\n\n**Receipts.** Not three booleans per message. Keep a high-water mark per\nparticipant per conversation — `delivered_through` and `read_through` — and\nderive each message's state by comparing its sequence. That turns a receipt\nupdate from N writes into one, and it is naturally idempotent and monotonic:\nmarks only move forward, so an out-of-order receipt cannot un-read a message.\n\n**Partitioning and storage.** Everything keys by `conversation_id`: sockets\nsubscribe per user, but messages partition per conversation, which keeps a\nconversation's writes and its reads on one shard and makes the sequence counter\ncontention-free. 30 million messages a day for two years is ~22 billion rows —\ntoo much for a single Postgres, comfortable for Cassandra or DynamoDB with\n`(conversation_id, sequence)` as the key, which is exactly the query the product\nasks for. Search is a separate index, fed asynchronously; keeping it out of the\nwrite path is what keeps the ack fast.",
+    "source": "builtin"
+  },
+  {
+    "id": "upload-pipeline",
+    "title": "Uploads and thumbnails",
+    "category": "system-design",
+    "difficulty": "medium",
+    "order": 50,
+    "topics": [
+      "queues",
+      "idempotency",
+      "storage"
+    ],
+    "scenario": "A marketplace lets sellers upload photos. Each photo needs three sizes, a\nstripped EXIF, and a rejection path for anything that is not an image or is too\nlarge. Listings cannot go live until the photos are processed, and sellers\nupload in bursts of forty at a time from a phone on bad hotel wifi.\n\nToday the web server resizes images inline and times out.",
+    "requirements": [
+      "Accept an upload of up to 25 MB and tell the seller immediately that it arrived.",
+      "Produce three sizes plus a stripped original, usually within a minute.",
+      "Show the seller which photos are still processing and which failed.",
+      "Retry a transient failure without producing two copies.",
+      "Serve the finished images fast, worldwide."
+    ],
+    "constraints": [
+      "40,000 uploads a day, bursty: half arrive in two hours.",
+      "Processing one image takes 2-6 seconds of CPU.",
+      "Storage cost matters: abandoned uploads must not pile up forever.",
+      "The API servers are small and must not do the resizing."
+    ],
+    "rubric": [
+      {
+        "id": "upload-path",
+        "title": "How the bytes get in",
+        "detail": "Direct-to-storage with a presigned URL versus through the API, with the trade-off named: who validates size and content type if the API never sees the bytes."
+      },
+      {
+        "id": "job-handoff",
+        "title": "From upload to job",
+        "detail": "What enqueues the work (an event from storage, or the client telling the API it finished), and why the enqueue cannot be lost if the upload succeeded."
+      },
+      {
+        "id": "idempotency",
+        "title": "Retries that do not duplicate",
+        "detail": "The deterministic output key or the dedupe record that makes reprocessing the same upload harmless, given at-least-once queue delivery."
+      },
+      {
+        "id": "storage-layout",
+        "title": "Where the derivatives live",
+        "detail": "The key scheme for original and variants, how the serving URL is derived from it, and how a re-render invalidates caches."
+      },
+      {
+        "id": "failures",
+        "title": "Failures, poison messages and visibility",
+        "detail": "Retry with backoff, the dead-letter path, and how a permanent failure becomes something the seller can see and act on."
+      },
+      {
+        "id": "lifecycle",
+        "title": "Capacity and cleanup",
+        "detail": "Worker scaling for a 2-hour burst, and the lifecycle rule that removes abandoned uploads and orphaned derivatives."
+      }
+    ],
+    "reference": "**Get the bytes out of the API.** The client asks for a presigned PUT URL and\nuploads straight to object storage. The API never carries 25 MB, so it stays\nsmall, and a phone on bad wifi retries against storage, which is built for it.\nThe cost is validation: a presigned URL can be given a content-length range and\na content type, but the only real check is after the fact, in the worker, which\nrejects anything whose magic bytes are not an image. State that explicitly —\n\"the API trusts nothing the client declared\" — because this is the common hole.\n\n**The handoff.** Use the storage service's own object-created event to enqueue\nthe job, not a second call from the client. If the client is responsible for\ntelling you it finished, every dropped connection is a photo that exists in\nstorage and in no queue, and sellers see a listing that never goes live. With\nstorage events, the invariant is simple: if the object exists, a job exists.\n\n**Idempotency.** Queues deliver at least once, and a worker killed mid-resize\nwill see the message again. Make the output key deterministic —\n`listings/{id}/{sha256-of-original}/800.webp` — so reprocessing overwrites\nitself and two concurrent workers converge. That is cheaper and more robust\nthan a dedupe table, and it also gives free content addressing: the same photo\nuploaded twice produces the same derivatives. Record state transitions\n(`pending → ready | failed`) with a conditional update so the seller's view\ndoes not flap.\n\n**Layout and serving.** Original under `uploads/{upload_id}/original`,\nderivatives under the content hash as above, served through a CDN with a long\nTTL. Because the hash is in the path, a re-render writes a *new* path and\nnothing needs invalidating — the listing row points at the new key. Immutable\nkeys plus a pointer is almost always better than mutable keys plus cache\npurging.\n\n**Failures.** Exponential backoff with a few attempts, then a dead-letter queue.\nDistinguish the two kinds: transient (storage 503, worker OOM) retries;\npermanent (not an image, 300 MB zip bomb, corrupt file) must not — it burns the\nretry budget and delays everyone else. A permanent failure writes\n`failed{reason}` on the upload row, which is what the seller's \"3 photos\nfailed: not an image\" message reads.\n\n**Capacity and cleanup.** 40,000 uploads with half in two hours is ~3/s, times\n4 renders at ~4s of CPU: about 50 CPU-seconds per second, so ~50 workers at\npeak and a handful off-peak. Scale on queue depth, not CPU — depth is the\nsignal that predicts seller-visible latency. Finally, a lifecycle rule:\nuploads with no listing after 7 days are deleted, and a weekly job removes\nderivatives whose upload row is gone. Without that pair, storage grows forever\nand the bill is the design's real failure mode.",
+    "source": "builtin"
+  },
+  {
+    "id": "payments-ledger",
+    "title": "A payments ledger",
+    "category": "system-design",
+    "difficulty": "hard",
+    "order": 60,
+    "topics": [
+      "consistency",
+      "idempotency",
+      "correctness"
+    ],
+    "scenario": "Your product is taking payments directly for the first time: a customer is\ncharged, a fee is taken, and the rest is owed to a seller and paid out weekly.\nFinance needs to reconcile every cent against the payment provider's statement,\nand support needs to explain any balance to a customer on the phone.\n\nThe provider's API times out occasionally, and its webhooks arrive out of\norder, twice, or hours late.",
+    "requirements": [
+      "Record every movement of money so a balance is derivable, not stored by hand.",
+      "Charge a card exactly once per customer intent, even when the API times out.",
+      "Produce a seller balance that finance and the seller agree on.",
+      "Reconcile daily against the provider's statement and surface differences.",
+      "Correct a mistake without editing history."
+    ],
+    "constraints": [
+      "50,000 payments a day, growing 10x in two years.",
+      "Any discrepancy is an incident; losing a cent is worse than being slow.",
+      "The provider is the authority for whether a card was charged.",
+      "Auditors need seven years of immutable records."
+    ],
+    "rubric": [
+      {
+        "id": "ledger-model",
+        "title": "The ledger itself",
+        "detail": "Double-entry with accounts and balanced entries, why balances are derived from entries rather than updated in place, and what an entry looks like."
+      },
+      {
+        "id": "idempotency",
+        "title": "Charging exactly once",
+        "detail": "The idempotency key sent to the provider, the local intent record written before the call, and what the code does when the call times out with an unknown outcome."
+      },
+      {
+        "id": "webhooks",
+        "title": "Out-of-order, duplicate and late events",
+        "detail": "Event deduplication by provider id, a state machine that only moves forward, and why the design never trusts arrival order."
+      },
+      {
+        "id": "consistency-boundary",
+        "title": "What is transactional and what is not",
+        "detail": "The boundary of the database transaction, why the provider call cannot be inside it, and how the outbox or equivalent keeps the two in step."
+      },
+      {
+        "id": "reconciliation",
+        "title": "Reconciliation as a product feature",
+        "detail": "The daily job comparing provider statement to ledger, what a break looks like, and who resolves it — not 'they should match'."
+      },
+      {
+        "id": "corrections",
+        "title": "Fixing mistakes and keeping seven years",
+        "detail": "Reversing entries instead of updating them, the append-only guarantee, and how payouts interact with a correction after the fact."
+      }
+    ],
+    "reference": "**Double entry, and no stored balances.** Every movement writes two or more\nentries that sum to zero, against named accounts: customer receivable, cash in\nprovider, platform fee revenue, seller payable. A balance is\n`SELECT sum(amount) FROM entries WHERE account = ?`, materialised into a\nsnapshot for speed but always re-derivable. The reason is not accounting\ntradition: a stored balance updated by application code is a number that can\ndisagree with its own history, and when it does, nobody can tell which is\nright. Entries are append-only, in minor units as integers — never floats —\nwith a currency on every amount.\n\n**Exactly once, against a provider that times out.** Three steps, in this order:\nwrite a `payment_intent` row with a generated idempotency key and state\n`pending`; call the provider with that key; record the outcome. A timeout is\n*not* a failure — the charge may have gone through. The only safe move is to\nretry with the same key (the provider dedupes, which is what the key is for) or\nto query the provider by that key until it answers. Nothing in the ledger is\nwritten until the outcome is known. The customer-facing rule that falls out of\nthis: your API's own `POST /payments` takes a client idempotency key too, so a\ndouble tap by the customer maps to one intent.\n\n**Events that lie about order.** Store every webhook raw, keyed by the\nprovider's event id, and ignore a repeat. Then apply it to a state machine that\nonly moves forward — `pending → authorized → captured → refunded`, with\n`failed` terminal. A late `authorized` arriving after `captured` is dropped\nbecause the machine does not go backwards. Never branch on \"the last webhook we\nreceived\"; branch on the state the machine is in, which is what makes\nout-of-order delivery a non-event.\n\n**The transaction boundary.** The provider call cannot be inside a database\ntransaction: holding a transaction open across a network call that may take 30\nseconds is how a payments system takes down its own database. So the boundary\nis: one transaction writes the intent plus an outbox row; a worker makes the\ncall; a second transaction writes the ledger entries and the new state. The\noutbox is what prevents \"we wrote the intent and crashed before calling\" from\nbeing invisible.\n\n**Reconciliation.** Every morning, fetch the provider's settlement file and\ncompare it, line by line, to the ledger's cash-in-provider account. Equal sums\nare not enough — match per transaction, because two errors can cancel. A\nmismatch creates a **break** record with its own workflow: who owns it, what it\nwas, and how it was resolved. Design this as a feature, not a script someone\nruns; a payments system without a break queue is one that discovers problems\nfrom customers.\n\n**Corrections.** Never update or delete an entry. A mistake is fixed by writing\na reversing entry with a link to the original and a reason, so the history\nshows both what happened and what was believed at the time. Seven years of\nimmutability means the entries table is append-only at the database level\n(revoked UPDATE and DELETE grants, or a store that cannot), with archival to\ncold storage by period. The interaction worth calling out: a correction after\na payout has already left means the seller's balance goes negative, which is a\nproduct decision — net it against the next payout, or raise a debt — and the\nledger has to be able to express it.",
+    "source": "builtin"
+  },
+  {
+    "id": "extract-payments",
+    "title": "Extracting payments from the monolith",
+    "category": "architecture",
+    "difficulty": "hard",
+    "order": 10,
+    "topics": [
+      "refactoring",
+      "migration",
+      "boundaries"
+    ],
+    "scenario": "A seven-year-old Rails monolith runs the whole company: 400,000 lines, one\nPostgres, 30 engineers. Payments code is spread across models, controllers and\na pile of cron jobs, and it is the part everyone is afraid to touch — a bad\ndeploy there costs money directly.\n\nLeadership has asked for payments to become its own service so that a\npayments team can own it and deploy without coordinating with everyone else.\nYou have two quarters and the business may not stop shipping.",
+    "requirements": [
+      "Payments logic ends up behind an interface the monolith calls.",
+      "The payments team can deploy independently.",
+      "No multi-hour maintenance window.",
+      "Every step is individually revertible.",
+      "Payment behaviour does not change while it moves."
+    ],
+    "constraints": [
+      "One shared Postgres today, with foreign keys from payments tables into user and order tables.",
+      "Reporting queries join payments to almost everything.",
+      "30 engineers keep merging into the monolith throughout.",
+      "A payment taken twice, or lost, is an incident."
+    ],
+    "rubric": [
+      {
+        "id": "seam",
+        "title": "Finding the seam",
+        "detail": "How the boundary is chosen and made visible inside the monolith first — a module or facade all payment calls go through — before anything is deployed separately."
+      },
+      {
+        "id": "data-ownership",
+        "title": "Splitting the data",
+        "detail": "Which tables move, what happens to the foreign keys crossing the boundary, and how reporting joins are preserved or replaced."
+      },
+      {
+        "id": "rollout",
+        "title": "The order of operations",
+        "detail": "A sequence of small reversible steps — strangler facade, read traffic, write traffic, data move — rather than a cutover, with what is verified at each step."
+      },
+      {
+        "id": "contract",
+        "title": "The contract between the two sides",
+        "detail": "Synchronous API, events, or both; the compatibility rules; and what the monolith does when the payments service is unavailable."
+      },
+      {
+        "id": "dual-running",
+        "title": "Dual writes, shadow reads and consistency",
+        "detail": "How the two copies are kept honest during the overlap, how divergence is detected, and the acknowledgement that distributed transactions are gone."
+      },
+      {
+        "id": "rollback",
+        "title": "Knowing it worked, and going back",
+        "detail": "The metrics and comparisons that decide whether to proceed, and the concrete rollback for each step — including after data has moved."
+      }
+    ],
+    "reference": "**Make the boundary before you make the service.** The first quarter's work is\ninside the monolith: funnel every payment call through one module —\n`Payments.charge`, `Payments.refund`, `Payments.balance_for` — and let nothing\nelse touch payment tables. This is a refactor with full test coverage, no\ndeployment risk, and it is reversible by `git revert`. It also answers the\nquestion that decides the whole project: *is there a boundary at all?* If\ntwenty call sites need payment internals, the extraction is not ready, and you\nhave learned that cheaply.\n\n**The data is the hard part.** Foreign keys from `payments` into `users` and\n`orders` cannot survive the split. Each one is a decision: denormalise the\nfield the payments side actually needs (a `user_id` as a plain column plus the\nemail at the time of charge), or keep the join on the monolith side and have\npayments return ids. Reporting joins are the ugly case — answer them with a\nread replica or a warehouse fed by both sides, never by letting the reporting\ntool keep reaching into the payments database, which would recreate the\ncoupling with none of the safety.\n\n**Sequence, each step revertible.**\n1. Facade inside the monolith (above).\n2. Payments service deployed, reading from the *same* database, serving a\n   handful of read endpoints. No behaviour change; the facade calls it for\n   reads behind a flag.\n3. Shadow mode: the facade calls both old code and new service for reads,\n   compares, and logs differences. Fix until the difference rate is zero.\n4. Writes move, one operation at a time, starting with the least dangerous\n   (refund status update) and ending with charge creation.\n5. The data moves last — a replicated copy, a short freeze on payment writes\n   measured in seconds, a pointer flip.\n\n**Contract.** Synchronous HTTP for the operations the user is waiting on\n(charge, refund), events for everything else (payment captured, payout sent) so\nthe monolith stops polling. The rule that keeps the two deployable\nindependently: additive changes only — new fields optional, nothing removed for\na deprecation period. And decide what the monolith does when payments is down:\nfor a checkout, fail closed with a clear error; for a dashboard, show a stale\ncached balance. Writing that down is what stops a payments blip from being a\nsite outage.\n\n**Dual running.** During step 3 and 4 the two sides can disagree, and the\nhonest answer is that you have lost the database transaction that used to make\n`order` and `payment` atomic. In its place: an idempotency key on every\npayment operation, a state machine that tolerates replay, and a reconciliation\njob that compares the two sides continuously and alerts on drift. Dual *writes*\nare the thing to avoid if you can — prefer one writer with the other side\nsubscribing — because two writers with no transaction between them diverge\nunder exactly the conditions you cannot reproduce.\n\n**Deciding, and going back.** Each step has a comparison that gates the next\none: difference rate in shadow mode, error rate and latency after each write\nmoves, reconciliation breaks per day. Rollback before step 5 is a flag flip.\nAfter step 5 it is harder — the data has moved — which is precisely why the\ndata moves last and why that step gets its own rehearsal on a copy of\nproduction first.",
+    "source": "builtin"
+  },
+  {
+    "id": "core-ui-boundary",
+    "title": "Where the core ends and the UI begins",
+    "category": "architecture",
+    "difficulty": "medium",
+    "order": 20,
+    "topics": [
+      "boundaries",
+      "desktop",
+      "testability"
+    ],
+    "scenario": "A desktop app pairs a native core (Rust) with a web UI, talking over a\ncommand-and-event bridge. Over a year the line between them has blurred:\nthe UI computes streaks from raw history because it was faster to write there,\nthe core formats dates for display, and two features exist twice — once in\nTypeScript for the app and once in Rust for the CLI.\n\nYou are asked to decide the rule that says what lives where, and to apply it\nto three concrete features without rewriting the app.",
+    "requirements": [
+      "A stated rule that an engineer can apply to a new feature without asking.",
+      "The same behaviour for the app, the CLI and an agent over the tool protocol.",
+      "No logic duplicated in both languages.",
+      "The UI stays responsive while the core does slow work.",
+      "Applied to three features: a derived statistic, text rendering, and a long-running job with progress."
+    ],
+    "constraints": [
+      "Three consumers of the same logic: the desktop app, a CLI with no UI layer, and an agent over a tool protocol.",
+      "The bridge is asynchronous message passing; every call costs a serialisation round trip of 1-3 ms.",
+      "The UI must start in under 800 ms and keep working with no network.",
+      "No rewrite: the 2 engineers on this land changes feature by feature while shipping."
+    ],
+    "rubric": [
+      {
+        "id": "the-rule",
+        "title": "The rule itself",
+        "detail": "A one-sentence rule with a reason — something like 'the core owns content, state and every number derived from it; the interface owns what an input means' — not a list of exceptions."
+      },
+      {
+        "id": "contract",
+        "title": "The shape of the bridge",
+        "detail": "Commands versus events, who is allowed to initiate, payload design given serialisation cost, and how versioning works when the two sides ship together or separately."
+      },
+      {
+        "id": "state-ownership",
+        "title": "Who owns which state",
+        "detail": "Durable state, derived state and ephemeral interaction state, and why keystroke-level state cannot live across the bridge."
+      },
+      {
+        "id": "duplication",
+        "title": "Removing the double implementations",
+        "detail": "Which copy wins and why, and how the losing side is reduced to a call — including what to do about the one case where duplication is genuinely cheaper."
+      },
+      {
+        "id": "slow-work",
+        "title": "Long work without freezing the UI",
+        "detail": "Progress as events with a request id, cancellation, and what the UI does with a reply that arrived after the user moved on."
+      },
+      {
+        "id": "testability",
+        "title": "What this buys in tests",
+        "detail": "Where each kind of test lives once the rule holds — core logic without a UI, interface behaviour without a core — and the integration seam that remains."
+      }
+    ],
+    "reference": "**The rule.** *The core owns the content, the stored state and every number\nderived from them. The interface owns what an input means.* That single\nsentence decides most cases, and the reason it works is the consumer count:\nthree different front ends (app, CLI, agent) must agree on a streak, a score or\na catalogue, and the only way three clients agree is if none of them computes\nit. Conversely, nothing outside the UI knows what pressing Tab means, how long\na pause is, or when a character counts as a mistake — pushing that across the\nbridge buys nothing and costs a round trip per keystroke.\n\n**The bridge.** Commands are request/response and always initiated by the\ninterface; events are the core's only way to speak first, and they carry a\nrequest id so a late reply can be dropped rather than rendered. Payloads are\nwhole, useful objects — one call that returns everything a screen needs beats\nsix calls that each cross serialisation — but they never carry what the screen\nmust not have yet (the solution to an exercise, a stored secret). Version the\npayloads additively: new optional fields, nothing renamed, because a desktop\napp that updates its two halves at slightly different times is normal.\n\n**State.** Three kinds, three homes. Durable state (history, settings,\ncontent) lives in the core, in files it owns, because the CLI reads the same\nfiles with no app running. Derived state (statistics, progress, grades) is\ncomputed in the core on demand from the durable state, never stored — a derived\nnumber that is also persisted is a number that can disagree with its own\ninputs. Ephemeral interaction state (the text being typed, the caret, whether a\nghost suggestion is showing) lives in the UI and is never sent anywhere until\nthe interaction ends and produces a record.\n\n**The duplicated features.** The Rust copy wins, every time, because it is the\none the CLI and the agent can call; the TypeScript copy becomes a call. For the\nderived statistic, delete the TS implementation and return the computed value in\nthe existing payload — this is usually a smaller diff than people expect. Text\nrendering is the exception worth naming: *localised* formatting of dates and\nnumbers belongs to the interface, because it depends on the viewer's locale and\nthe platform's own formatting, while the *content* being formatted comes from\nthe core. The useful version of the rule: the core sends values and ids, the\ninterface sends them to a formatter.\n\n**Slow work.** A generation that takes two minutes cannot be a blocking\ncommand. It is a command that returns a request id immediately, a stream of\nprogress events carrying that id, and a terminal event. The UI renders progress\nonly for the id it is currently waiting on, which is what makes \"the user\ncancelled and started another\" correct rather than racy. Cancellation is a\nsecond command, and the core must treat it as advisory — a cancelled job that\nhad already written its result must not leave half a record.\n\n**What it buys.** Core logic gets tested with no UI at all: given this history,\nthis streak. Interface behaviour gets tested with no core: given this\nkeystroke, this buffer. Both suites are fast and neither needs the other. What\nremains is a thin integration seam — the command and event names and their\npayload shapes — and that is worth one small test per command, asserting the\nshape, which is exactly the test that catches a rename.",
+    "source": "builtin"
+  },
+  {
+    "id": "api-versioning",
+    "title": "Changing a public API without breaking clients",
+    "category": "architecture",
+    "difficulty": "medium",
+    "order": 30,
+    "topics": [
+      "api-design",
+      "compatibility",
+      "process"
+    ],
+    "scenario": "Your public REST API has 800 integrations, including a dozen you cannot\ncontact. The product needs three changes: a field renamed, a field that was a\nstring becoming an object, and an endpoint that must start paginating because\nsome accounts now return 40,000 rows.\n\nThe last time someone changed a response shape, three customers broke silently\nand found out a week later.",
+    "requirements": [
+      "Ship the three changes without breaking existing integrations.",
+      "A rule engineers can follow that prevents the next silent break.",
+      "Old clients keep working for a stated period, then stop in a predictable way.",
+      "You can tell which integrations still use the old shape.",
+      "Maintaining the old shape does not fork the business logic."
+    ],
+    "constraints": [
+      "800 integrations, and no way to reach every integrator: some are long-dead contractors' code.",
+      "Mobile apps in the wild cannot be forced to update; the oldest active build is 3 years old.",
+      "A team of 6: carrying 5 versions of the business logic forever is not affordable.",
+      "The pagination change affects a response that some clients parse strictly, and 40 accounts return over 10,000 rows."
+    ],
+    "rubric": [
+      {
+        "id": "compatibility-rules",
+        "title": "What counts as breaking",
+        "detail": "An explicit list — adding an optional field is safe, renaming or retyping is not, and strict parsers mean even additions can break — plus the rule that follows from it."
+      },
+      {
+        "id": "mechanism",
+        "title": "The versioning mechanism",
+        "detail": "URL version, header, or date-based versions, chosen with a reason; what a version actually pins; and why the choice shapes how many versions you carry."
+      },
+      {
+        "id": "the-three-changes",
+        "title": "The three changes, concretely",
+        "detail": "Rename as add-then-remove, retype as a new field alongside the old, and pagination as an opt-in parameter with a default that preserves the current shape."
+      },
+      {
+        "id": "implementation-cost",
+        "title": "Not forking the logic",
+        "detail": "Version translation at the edge — request up-converters and response down-converters over one internal model — rather than branches through the handlers."
+      },
+      {
+        "id": "observability",
+        "title": "Knowing who uses what",
+        "detail": "Per-integration usage of versions, fields or endpoints, and how that data gates the removal decision instead of a calendar alone."
+      },
+      {
+        "id": "deprecation",
+        "title": "Turning the old shape off",
+        "detail": "Announcement, sunset headers, brownouts, and a final removal — with the escape hatch for the accounts that still break."
+      }
+    ],
+    "reference": "**Define breaking first.** Adding an optional response field, adding an\noptional request parameter, adding a new endpoint: safe. Renaming a field,\nchanging its type, making a parameter required, narrowing an enum, changing\nstatus codes, reordering an array whose order clients relied on: breaking. The\nuncomfortable one is that adding a field breaks strict parsers, and you have 800\nintegrations with at least a few of those — which is why a real policy says\n\"additions are allowed and clients must tolerate unknown fields\", published, so\na client that breaks on an addition is a client that broke a documented rule.\n\n**Mechanism.** Date-based versions pinned per integration (`2026-11-01`) and\nsent in a header are the best fit here: the URL stays stable, each integration\nis pinned at the date it was written, and a new integration gets the current\nshape by default. URL versions (`/v2/`) are simpler to reason about but push\nyou towards big-bang v2s, which is exactly what you cannot ship to 800 clients.\nWhatever the choice, say what a version pins: the *shape of request and\nresponse*, not behaviour or bug fixes.\n\n**The three changes.**\n- *Rename*: add the new name, populate both, document the old one as\n  deprecated, remove it only after usage drops. Never a rename in place.\n- *Retype* (string → object): add a new field (`address_detail`) rather than\n  changing `address`. A field that changes type cannot be handled by a tolerant\n  parser; there is no safe version of this change in place.\n- *Pagination*: add `limit`/`cursor` as optional, and keep the unpaginated\n  default for pinned old versions while making paginated the default for new\n  ones. For the accounts returning 40,000 rows, cap the legacy response and add\n  a `truncated: true` field plus a `Warning` header — a truncated response with\n  a loud signal beats a timeout.\n\n**Keeping one implementation.** The handlers speak one internal model, the\ncurrent one. Versioning lives in a translation layer: a chain of small, ordered\ntransformations that up-convert an old request and down-convert a new response,\none per version step. Adding a version means writing one pair of converters,\nnot touching business logic. This is the difference between carrying ten\nversions cheaply and carrying three expensively.\n\n**Observability gates the removal.** Log, per request, the integration id,\nversion pin and the endpoint, and build the view \"accounts still on\n`2026-11-01`\". The removal decision is then a fact rather than a calendar\nguess. Field-level usage is worth it for the rename: you cannot tell whether\nanyone reads `address` from access logs alone, but you can from a sampled\nresponse-field instrumentation or simply by making the old field's removal a\nbrownout.\n\n**Turning it off.** Announce with a date, add `Sunset` and `Deprecation`\nheaders to every affected response so an engineer debugging later finds the\nreason, then brown out — reject the old version for a few minutes at a few\nannounced times, so broken integrations fail while someone is watching rather\nthan on the final day. Keep a per-account extension switch for the handful who\nappear during the brownout; that switch is what makes the deadline credible,\nbecause you can hold it without exceptions being quiet forever.",
+    "source": "builtin"
+  },
+  {
+    "id": "events-or-requests",
+    "title": "Events or requests for the order pipeline",
+    "category": "architecture",
+    "difficulty": "medium",
+    "order": 40,
+    "topics": [
+      "coupling",
+      "messaging",
+      "operations"
+    ],
+    "scenario": "Checkout currently calls five services in a row — inventory, payment,\nfulfilment, email, analytics — and each new step makes checkout slower and more\nfragile. A proposal on the table: publish an `order.placed` event and let each\nservice react.\n\nHalf the team thinks this fixes the coupling. The other half has operated an\nevent-driven system before and is nervous. You have to make the call and write\ndown the reasoning.",
+    "requirements": [
+      "Decide which steps stay synchronous and which become events.",
+      "Checkout keeps telling the customer, truthfully, whether their order was placed.",
+      "A failure in email or analytics cannot fail an order.",
+      "A failure in payment or inventory must fail the order.",
+      "Support can answer 'what happened to order 4182?' without reading five dashboards."
+    ],
+    "constraints": [
+      "15,000 orders a day; checkout must respond within 2 seconds.",
+      "The team is 12 engineers with one on-call rotation.",
+      "Inventory is already oversold occasionally and finance hates it.",
+      "An order placed and never fulfilled is the worst outcome."
+    ],
+    "rubric": [
+      {
+        "id": "coupling-analysis",
+        "title": "What kind of coupling is actually the problem",
+        "detail": "Separating temporal coupling (checkout waits) from logical coupling (checkout knows who to call), and which of the two events actually remove."
+      },
+      {
+        "id": "the-split",
+        "title": "Which steps go which way",
+        "detail": "A per-step decision tied to whether the customer's answer depends on it — payment and inventory synchronous, email and analytics events — with fulfilment argued either way."
+      },
+      {
+        "id": "guarantees",
+        "title": "Ordering, delivery and idempotency",
+        "detail": "At-least-once delivery, consumers that must be idempotent, and what happens when `order.placed` is processed twice or out of order relative to `order.cancelled`."
+      },
+      {
+        "id": "atomicity",
+        "title": "Publishing and writing in one step",
+        "detail": "The dual-write problem — order committed but event lost, or published and rolled back — and the outbox or log-tailing that solves it."
+      },
+      {
+        "id": "debuggability",
+        "title": "Answering 'what happened to this order'",
+        "detail": "Correlation ids through every hop, a per-order state view, and the admission that this is the real operational cost of going asynchronous."
+      },
+      {
+        "id": "the-decision",
+        "title": "The decision, and how it is reversed",
+        "detail": "A stated recommendation with its trade-off, the smallest first step, and what evidence would mean it was wrong."
+      }
+    ],
+    "reference": "**Name the coupling.** Checkout's problem is *temporal*: it waits for five\nservices, so its latency and its failure rate are the sum of theirs. It is also\n*logical*: checkout imports five clients and knows the whole pipeline. Events\nfix the first completely and the second only partly — the knowledge moves from\ncheckout's code to a topic contract that five consumers depend on, which is\nreal progress but not an absence of coupling. Be honest about that; a design\nreview that claims events remove coupling is the one that ends badly.\n\n**The split follows one question: does the customer's answer depend on it?**\n- Payment: synchronous. \"Your order is placed\" is a lie if the card was\n  declined.\n- Inventory reservation: synchronous. The business already dislikes overselling,\n  and an asynchronous reservation guarantees more of it.\n- Email, analytics, recommendations, warehouse pre-notification: events. None\n  of them changes what the customer is told, and all of them are allowed to be\n  seconds late.\n- Fulfilment: the interesting one. Argue it as an event — the warehouse does not\n  need to be up for an order to be valid — but only if \"order placed and never\n  fulfilled\" is detectable, which means a reconciliation between orders and\n  fulfilments with an alert, not just a subscription.\n\nThat split takes checkout from five dependencies to two and from, say, 1.8\nseconds to 600 ms, without changing what it promises.\n\n**Guarantees.** Delivery is at least once, so every consumer must be\nidempotent, keyed by `(order_id, event_type)` or by the event id. Order of\ndelivery is not guaranteed across partitions, which matters for the pair\n`order.placed` / `order.cancelled`: partition by `order_id` so one order's\nevents are ordered, and have consumers key off the order's state rather than\nthe event's arrival. Events carry a version and a timestamp, and consumers\nignore an event older than the state they already have.\n\n**The dual write.** `INSERT order` then `publish` is two systems and one\nmissing transaction: a crash between them loses the event and the order never\nships. Write the event into an `outbox` table inside the same transaction as\nthe order, and let a relay publish it and mark it sent — at-least-once, which\nthe idempotent consumers already handle. Log-tailing (change data capture) is\nthe same idea with less code in your repository and more operational surface;\nwith 12 engineers and one rotation, the outbox table is the cheaper answer.\n\n**Debuggability is the price.** A synchronous chain has a stack trace; an event\npipeline has five logs and no thread connecting them unless you build one.\nMinimum: a correlation id generated at checkout, carried in every event and\nevery log line, plus an `order_events` view that shows the order's timeline —\nplaced, paid, reserved, fulfilled, emailed — in one place. Build that *before*\nthe first event, not after the first incident.\n\n**The call.** Keep payment and inventory synchronous; move the rest to\n`order.placed` with an outbox; build the per-order timeline first; move\nfulfilment last, once the reconciliation alert exists. The first step is the\nsmallest useful one — move email and analytics only, which touches nothing the\ncustomer depends on, and gives the team an outbox, a topic and a consumer to\noperate for a month. The evidence that this is wrong: if checkout's p99 is\nstill dominated by payment, events did not solve the problem you have, and the\nwork belongs in the payment call instead.",
+    "source": "builtin"
+  },
+  {
+    "id": "slow-test-suite",
+    "title": "A test suite nobody trusts",
+    "category": "architecture",
+    "difficulty": "medium",
+    "order": 50,
+    "topics": [
+      "testing",
+      "ci",
+      "feedback-loops"
+    ],
+    "scenario": "CI takes 42 minutes and fails about a third of the time for reasons unrelated\nto the change. People retry until it passes, and two teams have started merging\nwith the suite red \"because it's flaky anyway\". There are 4,000 tests; most\ntouch the database, and the ones that do not are mostly assertions about\nmocks.\n\nYou have been asked to make the suite trustworthy again, with the team's normal\ndelivery continuing.",
+    "requirements": [
+      "A green run means the change is safe to deploy, and people believe it.",
+      "Feedback on a pull request in under ten minutes.",
+      "Flaky tests stop blocking merges without being silently ignored forever.",
+      "New tests land in the right layer by default.",
+      "No freeze: this happens alongside feature work."
+    ],
+    "constraints": [
+      "4,000 tests, ~3,600 of which hit a real database.",
+      "One shared CI runner pool; parallelism costs money.",
+      "Some tests are the only specification of ten-year-old behaviour.",
+      "The team has been burned by a previous 'delete the flaky tests' initiative."
+    ],
+    "rubric": [
+      {
+        "id": "diagnosis",
+        "title": "Measure before changing",
+        "detail": "Per-test duration and failure history, flake rate separated from real failures, and the decision to act on data rather than on which tests feel slow."
+      },
+      {
+        "id": "layers",
+        "title": "What each layer of test is for",
+        "detail": "A stated division — unit for logic, a thin layer of integration for wiring, a handful of end-to-end for the critical paths — and the shape of the suite that results."
+      },
+      {
+        "id": "seams",
+        "title": "Why 3,600 tests need a database",
+        "detail": "The design cause (logic reachable only through persistence) and the seam that makes most of it testable without one, incrementally and without a rewrite."
+      },
+      {
+        "id": "flake-policy",
+        "title": "A policy for flakes that is not 'delete them'",
+        "detail": "Quarantine with an owner and an expiry, a quarantine that still runs and reports, and the rule that stops the quarantine becoming a graveyard."
+      },
+      {
+        "id": "ci-topology",
+        "title": "The shape of the pipeline",
+        "detail": "Fast feedback on the pull request versus the full suite elsewhere, sharding and caching, and what is allowed to block a merge versus what runs after."
+      },
+      {
+        "id": "what-to-delete",
+        "title": "Tests worth removing",
+        "detail": "Mock-assertion tests that specify the implementation, duplicated coverage, and how to tell those from the old tests that are the only surviving specification."
+      }
+    ],
+    "reference": "**Measure first.** Three numbers per test, collected over two weeks of real\nruns: duration, failure rate, and failure rate on runs that passed on retry\nwithout a code change (the flake signal). That last one separates \"this test\nfound a bug\" from \"this test is noise\", and without it every discussion becomes\nopinion. Expect the usual distribution: 2% of tests taking 60% of the time, and\ntwenty tests causing most of the flakes.\n\n**Say what each layer is for.** Unit tests cover logic and run with no\nprocess beyond the test runner. Integration tests cover wiring — that the query\nreally is valid SQL, that the migration applies — and there should be hundreds,\nnot thousands. End-to-end tests cover the few paths whose breakage is a\nbusiness incident: sign-in, checkout, payout. The suite that results is not a\npyramid for aesthetic reasons; it is a pyramid because that is the only shape\nwhere the fast tests can tell you most of what you need in the time a person\nwill actually wait.\n\n**The real cause.** 3,600 database tests usually means business logic can only\nbe reached through persistence: the rules live in models and callbacks that do\nnot exist without a row. The seam is a function that takes values and returns\nvalues — pull the decision out of the model, leave the model calling it, and\ntest the decision directly. This is done feature by feature, on the code people\nare already touching, which is what makes it compatible with shipping. Do not\nstart by converting tests; start by converting the next three features and\nlet the pattern be visible in the diff.\n\n**Flake policy.** A test that flakes twice in a week moves to quarantine: it\nstill runs, it still reports, it no longer blocks merges, and it has a named\nowner and a date. If it is not fixed by the date, it is deleted and an issue\ndescribing the lost coverage is filed — that pairing is what distinguishes this\nfrom the previous initiative people remember, where tests went away and the\ncoverage question never got asked. Cap the quarantine (say 20 tests): when it\nis full, nothing new goes in until something comes out, which stops the slow\nslide into ignoring everything.\n\n**Pipeline shape.** On a pull request, run the unit suite plus the integration\ntests for the touched areas plus a smoke end-to-end, sharded, target under ten\nminutes, and that is what blocks the merge. The full suite runs on the merge\nqueue and on a schedule; a failure there blocks deploy rather than merge and\npages the author. Cache dependencies and the compiled artefacts, shard by\nhistorical duration rather than by file count, and reuse one database per\nshard with transactional rollback between tests instead of a fresh schema each\ntime — that change alone usually takes the database suite from minutes to\nseconds per shard.\n\n**What to delete.** Tests that assert a mock was called with certain arguments\nare specifying the implementation; they fail on every refactor and catch\nnothing. Delete them as their code is touched, replacing them with a test of\nthe observable result. Duplicated coverage — six controller tests for the same\nvalidation — collapses to one plus a unit test. The tests to keep, even when\nslow and ugly, are the ones covering behaviour nobody can explain any more:\nthose are documentation, and the right move is to characterise them (name them\nfor what they protect) rather than to remove them.",
+    "source": "builtin"
+  }
+]
