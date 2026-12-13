@@ -91,6 +91,20 @@ export function noteStats(text: string): { words: number; lines: number } {
   return { words, lines };
 }
 
+/**
+ * A note name for a file from outside the store: the characters
+ * `validateNoteName` refuses, out.
+ */
+export function noteNameFor(fileName: string): string {
+  const clean = fileName
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u001f\u007f]/g, " ")
+    .replace(/[/\\:*?"<>|]/g, "-")
+    .replace(/^\.+|\.+$/g, "")
+    .trim();
+  return [...clean].slice(0, MAX_NAME_CHARS).join("").trim() || "Untitled";
+}
+
 /** Compact age label for the note list: now, 5m, 3h, 2d, then a date. */
 export function relativeTime(ms: number, now: number): string {
   const diff = Math.max(0, now - ms);

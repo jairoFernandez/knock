@@ -5,6 +5,7 @@ pub mod commands;
 mod kubeconfig_cmd;
 mod mock_cmd;
 mod notes_cmd;
+mod open_with;
 mod openapi_cmd;
 mod recents;
 mod shell_integration;
@@ -17,6 +18,7 @@ use tauri::{Manager, RunEvent};
 
 use kubeconfig_cmd::TempCache;
 use mock_cmd::MockState;
+use open_with::PendingOpen;
 use terminal_cmd::TerminalSessions;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -26,9 +28,13 @@ pub fn run() {
         .manage(TempCache::default())
         .manage(TerminalSessions::default())
         .manage(MockState::default())
+        .manage(PendingOpen::default())
         .setup(|app| {
             sweep_stale_tmp_files();
             updates_cmd::start_update_watcher(app.handle().clone());
+            // Windows and Linux start a process per file; macOS sends
+            // RunEvent::Opened instead, handled below.
+            open_with::offer(app.handle(), open_with::markdown_args(std::env::args()));
             #[cfg(target_os = "macos")]
             if let Some(win) = app.get_webview_window("main") {
                 use tauri::TitleBarStyle;
@@ -184,11 +190,19 @@ pub fn run() {
             notes_cmd::notes_attachment_import,
             notes_cmd::notes_attachment_read,
             notes_cmd::notes_open_folder,
+            open_with::markdown_pending,
+            open_with::markdown_read,
+            open_with::markdown_write,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");
 
     app.run(|app_handle, event| {
+        #[cfg(target_os = "macos")]
+        if let RunEvent::Opened { urls } = &event {
+            let paths = urls.iter().filter_map(|u| u.to_file_path().ok());
+            open_with::offer(app_handle, paths.collect::<Vec<_>>());
+        }
         if let RunEvent::Exit = event {
             if let Some(sessions) = app_handle.try_state::<TerminalSessions>() {
                 sessions.kill_all();

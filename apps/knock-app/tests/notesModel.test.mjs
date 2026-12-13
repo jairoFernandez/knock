@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   filterNotes,
+  noteNameFor,
   noteStats,
   relativeTime,
   toggleTask,
@@ -111,4 +112,14 @@ test("tags nest under their parents, ignoring case", async () => {
   assert.deepEqual(notesWithTags(notes, ["infra"]).map((x) => x.name), ["Pods", "DNS", "Secret", "Ingress"]);
   assert.deepEqual(notesWithTags(notes, ["infra", "#infra/k8s"]).map((x) => x.name), ["Pods", "Ingress"]);
   assert.deepEqual(notesWithTags(notes, []).length, 5);
+});
+
+test("noteNameFor turns a file name into one the store accepts", () => {
+  assert.equal(noteNameFor("Arquitectura hexagonal"), "Arquitectura hexagonal");
+  assert.equal(noteNameFor("notes/2026: draft?"), "notes-2026- draft-");
+  assert.equal(noteNameFor(".env"), "env");
+  assert.equal(noteNameFor("release."), "release");
+  assert.equal(noteNameFor("   "), "Untitled");
+  assert.equal(noteNameFor("a\u0001b"), "a b");
+  assert.equal(validateNoteName(noteNameFor("x".repeat(200))), null);
 });

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { Tree, type TreeView } from "./Tree";
 import { Editor } from "./Editor";
@@ -34,6 +35,7 @@ import { Statusbar, SCALE_STEP, clampScale } from "./Statusbar";
 import { OpenApiImportModal } from "./OpenApiImportModal";
 import { OpenApiView } from "./OpenApiView";
 import { MockView } from "./MockView";
+import { MarkdownFileView, type MarkdownFile } from "./MarkdownFileView";
 import { t, useLanguage } from "./i18n";
 import { BottomTerminalDock } from "./BottomTerminalDock";
 import { terminalStore, type KubeTerminalSpawnArgs } from "./kubeTerminalStore";
@@ -206,6 +208,7 @@ export function App() {
   const tabStatesRef = useRef<Record<string, TabState>>({});
   const [colorTarget, setColorTarget] = useState<string | null>(null);
   const [showAppearance, setShowAppearance] = useState(false);
+  const [openedFile, setOpenedFile] = useState<MarkdownFile | null>(null);
   const [sidebarWidth, setSidebarWidth] = usePersistedNumber("knock.layout.sidebar", 260);
   const [responseWidth, setResponseWidth] = usePersistedNumber("knock.layout.response", 480);
   const [toolsWidth, setToolsWidth] = usePersistedNumber("knock.layout.tools", 320);
@@ -228,6 +231,28 @@ export function App() {
       .setZoom(uiScale)
       .catch(() => undefined);
   }, [uiScale]);
+
+  // Markdown files the OS hands over ("Open with Knock", `knock file.md`).
+  // Those that arrived before this listener are waiting in markdown_pending.
+  useEffect(() => {
+    let gone = false;
+    let unlisten: UnlistenFn | undefined;
+    void (async () => {
+      const off = await listen<string>("markdown://open", (ev) => {
+        void invoke<MarkdownFile>("markdown_read", { path: ev.payload })
+          .then(setOpenedFile)
+          .catch((e) => setError(String(e)));
+      });
+      if (gone) off();
+      else unlisten = off;
+      const waiting = await invoke<MarkdownFile[]>("markdown_pending");
+      if (!gone && waiting.length) setOpenedFile(waiting[waiting.length - 1]);
+    })();
+    return () => {
+      gone = true;
+      unlisten?.();
+    };
+  }, []);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -724,6 +749,17 @@ export function App() {
               pendingSourceRef.current = "primary";
               await loadWorkspace(info);
               activateForSource(info.root, source);
+            }}
+          />
+        )}
+        {openedFile && (
+          <MarkdownFileView
+            file={openedFile}
+            confirm={confirm}
+            onClose={() => setOpenedFile(null)}
+            onImported={() => {
+              setOpenedFile(null);
+              setGlobalMode("notes");
             }}
           />
         )}
@@ -1526,6 +1562,17 @@ export function App() {
         />
       )}
 
+      {openedFile && (
+        <MarkdownFileView
+          file={openedFile}
+          confirm={confirm}
+          onClose={() => setOpenedFile(null)}
+          onImported={() => {
+            setOpenedFile(null);
+            setGlobalMode("notes");
+          }}
+        />
+      )}
       {confirmPending && (
         <ConfirmDialog
           {...confirmPending}
