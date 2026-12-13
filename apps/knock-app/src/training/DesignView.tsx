@@ -92,7 +92,7 @@ export function DesignView({ task, locale, onFinish, onExit }: Props) {
           </button>
         </div>
         <div
-          className="note-rendered"
+          className="markdown-body"
           dangerouslySetInnerHTML={{ __html: markdownToHtml(task.scenario) }}
         />
         <h4>{t("Requirements")}</h4>
@@ -111,7 +111,7 @@ export function DesignView({ task, locale, onFinish, onExit }: Props) {
           <div className="design-reference">
             <h4>{t("What a strong answer covers")}</h4>
             <div
-              className="note-rendered"
+              className="markdown-body"
               dangerouslySetInnerHTML={{ __html: markdownToHtml(reference) }}
             />
           </div>

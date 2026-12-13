@@ -6844,9 +6844,9 @@ textarea {
 .design-rubric-head { display: flex; align-items: baseline; gap: 8px; }
 .design-rubric-head h4 { margin: 0; flex: 1; }
 .design-score { font-family: var(--mono); font-size: 20px; font-weight: 600; }
-.design-score.strong, .train-stat-value.strong { color: var(--ok, #4f9d5b); }
-.design-score.fair, .train-stat-value.fair { color: var(--warn, #c69026); }
-.design-score.weak, .train-stat-value.weak { color: var(--danger, #c0564f); }
+.design-score.strong, .train-card-value.strong { color: var(--ok, #4f9d5b); }
+.design-score.fair, .train-card-value.fair { color: var(--warn, #c69026); }
+.design-score.weak, .train-card-value.weak { color: var(--danger, #c0564f); }
 .design-summary { margin: 8px 0 0; color: var(--text-dim); line-height: 1.6; }
 .design-points { list-style: none; margin: 8px 0 0; padding: 0; }
 .design-points li {
@@ -6874,3 +6874,23 @@ textarea {
 .design-chip.strong { border-color: var(--ok, #4f9d5b); color: var(--ok, #4f9d5b); }
 .design-chip.fair { border-color: var(--warn, #c69026); color: var(--warn, #c69026); }
 .design-chip.weak { border-color: var(--danger, #c0564f); color: var(--danger, #c0564f); }
+
+/* The trainer renders markdown too — statements, lessons, briefs, the coach's
+   answers — and it reuses the notes' stylesheet for it. The prose runs a notch
+   smaller here: it shares its column with code, a rubric or a thread instead of
+   owning the window the way a note does. */
+.practice-statement .markdown-body,
+.train-lesson-section .markdown-body { font-size: 13px; }
+.coach-turn .markdown-body,
+.design-brief .markdown-body,
+.design-reference .markdown-body { font-size: 12.5px; }
+.coach-turn .markdown-body > :last-child,
+.design-brief .markdown-body > :last-child,
+.design-reference .markdown-body > :last-child { margin-bottom: 0; }
+/* A heading inside one of those columns has a whole panel around it already. */
+.coach-turn .markdown-body :is(h1, h2),
+.design-brief .markdown-body :is(h1, h2) { border-bottom: 0; padding-bottom: 0; }
+
+/* The hint under the editor, which had been inheriting whatever was nearest. */
+.practice-tip { color: var(--text-faint); font-size: 11px; }
+.train-group-label { text-transform: uppercase; letter-spacing: 0.06em; }

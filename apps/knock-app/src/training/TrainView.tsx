@@ -881,7 +881,7 @@ function LessonPane({
         <section key={section.id} className="train-lesson-section">
           <h3>{section.heading}</h3>
           <div
-            className="note-rendered"
+            className="markdown-body"
             dangerouslySetInnerHTML={{ __html: markdownToHtml(section.body) }}
           />
         </section>
@@ -966,7 +966,7 @@ function StartPicker({
           ))}
         </div>
         <label>{t("Mode")}</label>
-        <div className="train-choice modes">
+        <div className="train-choice">
           {MODES.map((m) => (
             <button
               key={m.id}
@@ -1096,28 +1096,28 @@ function DesignSummaryPane({
   return (
     <div className="train-summary">
       <h2>{task.title}</h2>
-      <div className="train-summary-grid">
-        <div className="train-stat">
-          <span className={`train-stat-value ${scoreBand(grade.score)}`}>{grade.score}</span>
-          <span className="train-stat-label">{t("score")}</span>
+      <div className="train-cards">
+        <div className="train-card">
+          <span className={`train-card-value ${scoreBand(grade.score)}`}>{grade.score}</span>
+          <span className="train-card-label">{t("score")}</span>
         </div>
-        <div className="train-stat">
-          <span className="train-stat-value">
+        <div className="train-card">
+          <span className="train-card-value">
             {covered}/{grade.items.length}
           </span>
-          <span className="train-stat-label">{t("points covered")}</span>
+          <span className="train-card-label">{t("points covered")}</span>
         </div>
-        <div className="train-stat">
-          <span className="train-stat-value">{formatDuration(durationMs)}</span>
-          <span className="train-stat-label">{t("time")}</span>
+        <div className="train-card">
+          <span className="train-card-value">{formatDuration(durationMs)}</span>
+          <span className="train-card-label">{t("time")}</span>
         </div>
-        <div className="train-stat">
-          <span className="train-stat-value">{revisions}</span>
-          <span className="train-stat-label">{t("gradings")}</span>
+        <div className="train-card">
+          <span className="train-card-value">{revisions}</span>
+          <span className="train-card-label">{t("gradings")}</span>
         </div>
       </div>
       {grade.summary && <p className="design-summary">{grade.summary}</p>}
-      <div className="train-summary-actions">
+      <div className="row">
         <button className="primary" onClick={onAgain}>
           {t("Again")}
         </button>

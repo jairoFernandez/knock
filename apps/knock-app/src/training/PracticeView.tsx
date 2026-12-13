@@ -401,7 +401,7 @@ export function PracticeView({ exercise, mode, locale, onFinish, onExit }: Props
             </p>
           ) : (
             <div
-              className="note-rendered"
+              className="markdown-body"
               dangerouslySetInnerHTML={{ __html: promptHtml }}
             />
           )}

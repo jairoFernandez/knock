@@ -117,7 +117,7 @@ export function CoachPane({ context, subject, onClose }: Props) {
           <div key={i} className={`coach-turn ${turn.role}`}>
             {turn.role === "assistant" ? (
               <div
-                className="note-rendered"
+                className="markdown-body"
                 dangerouslySetInnerHTML={{ __html: markdownToHtml(turn.content) }}
               />
             ) : (
@@ -129,7 +129,7 @@ export function CoachPane({ context, subject, onClose }: Props) {
           <div className="coach-turn assistant pending">
             {streaming ? (
               <div
-                className="note-rendered"
+                className="markdown-body"
                 dangerouslySetInnerHTML={{ __html: markdownToHtml(streaming) }}
               />
             ) : (
