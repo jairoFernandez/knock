@@ -27,6 +27,9 @@ import { IS_MAC, NoteToolbar, actionEdit, applyEdit, type ToolbarAction } from "
 import { NoteTabsBar } from "./NoteTabsBar";
 import { NoteReview, type NoteReviewData } from "./NoteReview";
 import { NoteLinksPanel } from "./NoteLinksPanel";
+import { NotePeek, useNotePeek } from "./NotePeek";
+import { Splitter } from "./Splitter";
+import { usePersistedNumber } from "./hooks";
 import { NotesGraph } from "./NotesGraphView";
 import { NoteExportModal } from "./NoteExportModal";
 import { caretPosition, type CaretPosition } from "./caretPosition";
@@ -113,6 +116,13 @@ const MIN_PASSPHRASE = 8;
 
 type SidebarMode = "list" | "tags";
 const SIDEBAR_MODE_KEY = "knock.notes.sidebar";
+const SIDEBAR_WIDTH_KEY = "knock.notes.sidebar.width";
+const SIDEBAR_HIDDEN_KEY = "knock.notes.sidebar.collapsed";
+const SIDEBAR_WIDTH = 240;
+const SIDEBAR_MIN = 232;
+/** Narrower, its header has no room for the title. */
+const SIDEBAR_ROOMY = 300;
+const SIDEBAR_MAX = 560;
 const TABS_KEY = "knock.notes.tabs";
 const UNTAGGED = "\u0000untagged";
 const PRIVATE = "\u0000private";
@@ -199,6 +209,8 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile, r
   const [hits, setHits] = useState<ReadonlyMap<string, NoteHit>>(() => new Map());
   const favorites = useNoteFavorites(workspaceRoot);
   const [sideMode, setSideMode] = useState<SidebarMode>(storedSidebarMode);
+  const [sideWidth, setSideWidth] = usePersistedNumber(SIDEBAR_WIDTH_KEY, SIDEBAR_WIDTH);
+  const [sideHidden, setSideHidden] = usePersistedNumber(SIDEBAR_HIDDEN_KEY, 0);
   const [tagFilter, setTagFilter] = useState<string[]>([]);
   const [openTags, setOpenTags] = useState<ReadonlySet<string>>(() => new Set());
   const [tabs, setTabs] = useState(() => storedTabs(workspaceRoot));
@@ -875,10 +887,8 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile, r
     // imagesVersion: an image finished loading.
   }, [content, layout, locked, index, selected?.scope, language, imagesVersion, imageKey]);
 
-  useEffect(() => {
-    if (!selected || locked || layout === "edit") return;
-    const scope = selected.scope;
-    for (const path of attachmentsIn(content)) {
+  const loadImages = useCallback((markdown: string, scope: NoteScope) => {
+    for (const path of attachmentsIn(markdown)) {
       const key = imageKey(scope, path);
       if (imageUrls.current.has(key) || imagesLoading.current.has(key)) continue;
       imagesLoading.current.add(key);
@@ -891,7 +901,11 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile, r
           setImagesVersion((v) => v + 1);
         });
     }
-  }, [content, selected, locked, layout, imageKey, rootArg]);
+  }, [imageKey, rootArg]);
+
+  useEffect(() => {
+    if (selected && !locked && layout !== "edit") loadImages(content, selected.scope);
+  }, [content, selected, locked, layout, loadImages]);
 
   useEffect(() => {
     const urls = imageUrls.current;
@@ -954,7 +968,8 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile, r
   function onViewKey(e: KeyboardEvent) {
     if (e.defaultPrevented || e.isComposing || graphOpen || document.querySelector(".modal-backdrop, .mdfile")) return;
     const target = e.target as HTMLElement;
-    if (target !== document.body && !target.closest?.(".notes-view")) return;
+    // The rail keeps the focus after opening the notes from it.
+    if (target !== document.body && !target.closest?.(".notes-view, .rail")) return;
     const history = historyKey(e);
     if (history) {
       // The other fields (name, search) undo by themselves.
@@ -971,6 +986,7 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile, r
     else if (IS_MAC ? mod && key === "]" : e.altKey && alone && key === "arrowright") run = () => step(1);
     else if (e.ctrlKey && !e.altKey && !e.metaKey && key === "tab") run = () => go((t) => cycleTab(t, e.shiftKey ? -1 : 1));
     else if (mod && !e.shiftKey && !e.altKey && key === "t") run = newTab;
+    else if (mod && e.shiftKey && !e.altKey && key === "b") run = async () => setSideHidden(sideHidden ? 0 : 1);
     else if (mod && !e.shiftKey && !e.altKey && key === "w" && tabsRef.current.tabs.length) {
       run = () => go((t) => closeTab(t, t.active));
     }
@@ -1273,6 +1289,28 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile, r
     }
   }
 
+  const {
+    peek,
+    events: peekEvents,
+    keep: keepPeek,
+    leave: leavePeek,
+    close: closePeek,
+  } = useNotePeek(
+    (inner) => {
+      const ref = selected && resolveRef(index, selected.scope, inner);
+      if (ref?.kind !== "note" || keyOf(ref) === keyOf(selected!)) return null;
+      return { note: { scope: ref.scope, name: ref.name }, heading: ref.heading };
+    },
+    (inner) => void followRef(inner, true),
+  );
+  useEffect(closePeek, [selected, layout, graphOpen, closePeek]);
+  const renderPeek = useCallback(
+    (markdown: string, note: NoteId) =>
+      renderMarkdown(markdown, index, note.scope, (path) => imageUrls.current.get(imageKey(note.scope, path)) ?? null),
+    // imagesVersion: an image finished loading.
+    [index, imageKey, imagesVersion, language],
+  );
+
   async function setRelations(relations: string[]) {
     const sel = selectedRef.current;
     if (!sel) return;
@@ -1535,6 +1573,7 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile, r
     const path = tag.replace(/^#/, "").toLowerCase();
     if (!path) return;
     changeSideMode("tags");
+    setSideHidden(0);
     setQuery("");
     setTagFilter([path]);
   }
@@ -1698,11 +1737,34 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile, r
           ? t("Save failed")
           : t("Saved");
 
+  const sideHint = `${sideHidden ? t("Show list") : t("Hide list")} (${IS_MAC ? "⌘⇧B" : "Ctrl+Shift+B"})`;
+  const sideToggle = (
+    <button
+      className="notes-icon-btn notes-graph-btn"
+      onClick={() => setSideHidden(sideHidden ? 0 : 1)}
+      title={sideHint}
+      aria-label={sideHint}
+      aria-expanded={!sideHidden}
+    >
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden>
+        <rect x="2" y="3" width="12" height="10" rx="1.5" />
+        <path d="M6.2 3v10" />
+      </svg>
+    </button>
+  );
+
   return (
-    <div className="notes-view">
+    <div
+      className="notes-view"
+      style={{ gridTemplateColumns: sideHidden ? "34px minmax(0, 1fr)" : `${sideWidth}px 4px minmax(0, 1fr)` }}
+    >
+      {sideHidden ? (
+        <aside className="notes-sidebar collapsed">{sideToggle}</aside>
+      ) : (
+      <>
       <aside className="notes-sidebar">
         <div className="panel-header notes-sidebar-header">
-          <span>{t("Notes")}</span>
+          {sideWidth >= SIDEBAR_ROOMY && <span>{t("Notes")}</span>}
           <div className="notes-segmented notes-sidebar-mode">
             <button className={sideMode === "list" ? "active" : ""} onClick={() => changeSideMode("list")}>
               {t("List")}
@@ -1735,6 +1797,7 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile, r
                 <path d="M5.2 4.6l1.9 5.6M10.9 4.6L8.9 10.2M5.3 3.9h5.4" stroke="currentColor" strokeWidth="1.3" />
               </svg>
             </button>
+            {sideToggle}
           </div>
         </div>
         <div className="notes-search">
@@ -1758,6 +1821,9 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile, r
           )}
         </div>
       </aside>
+      <Splitter onDelta={(d) => setSideWidth(Math.max(SIDEBAR_MIN, Math.min(SIDEBAR_MAX, sideWidth + d)))} />
+      </>
+      )}
 
       <section className="notes-main">
         {graphOpen && (
@@ -2003,7 +2069,11 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile, r
                     className="notes-preview markdown-body"
                     onClick={onPreviewClick}
                     onMouseDown={selectBlock}
-                    onScroll={(e) => syncScroll(e.currentTarget, editorRef.current)}
+                    {...peekEvents}
+                    onScroll={(e) => {
+                      closePeek();
+                      syncScroll(e.currentTarget, editorRef.current);
+                    }}
                     dangerouslySetInnerHTML={{ __html: html }}
                   />
                 )}
@@ -2016,9 +2086,9 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile, r
               scope={selected.scope}
               name={selected.name}
               encrypted={encrypted}
-              onFollow={(inner) => void followRef(inner)}
-              onOpen={(scope, name) => void go((t) => visit(t, { scope, name }))}
+              onFollow={(inner, newTab) => void followRef(inner, newTab)}
               onRelations={setRelations}
+              linkEvents={peekEvents}
             />
 
             <div className="notes-footer">
@@ -2032,6 +2102,24 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile, r
           </>
         )}
       </section>
+
+      {peek && (
+        <NotePeek
+          key={`${keyOf(peek.note)}\u0000${peek.inner}`}
+          peek={peek}
+          root={rootArg(peek.note.scope)}
+          scopeLabel={peek.note.scope === "global" ? t("Global") : workspaceName || t("Workspace")}
+          encrypted={lists[peek.note.scope].some((n) => n.name === peek.note.name && n.encrypted)}
+          render={renderPeek}
+          onText={(markdown, note) => loadImages(markdown, note.scope)}
+          onOpen={(newTab) => {
+            closePeek();
+            void followRef(peek.inner, newTab);
+          }}
+          onEnter={keepPeek}
+          onLeave={leavePeek}
+        />
+      )}
 
       {exportOpen && (
         <NoteExportModal

@@ -56,31 +56,57 @@ export function bindNativeUndo() {
 
 const BLOCKS = "p, li, h1, h2, h3, h4, h5, h6, pre, td, th, dt, dd";
 
-/** onMouseDown of a preview: a double click takes the whole paragraph, item,
- *  cell or code block instead of a word. */
+let clicks = 0;
+
+/** Consecutive clicks on the same spot. Chromium stops counting at three. */
+function countClicks(e: React.MouseEvent): number {
+  clicks = e.detail < 2 ? 1 : Math.max(e.detail, clicks + 1);
+  return clicks;
+}
+
+/** From the word the double click took to its line as it is seen, wrapped. */
+function selectLine(selection: Selection) {
+  selection.modify("move", "backward", "character");
+  selection.modify("move", "backward", "lineboundary");
+  selection.modify("extend", "forward", "lineboundary");
+}
+
+/** onMouseDown of a preview: a double click takes the word, as always, a third
+ *  one its line and a fourth the whole paragraph, item, cell or code block. */
 export function selectBlock(e: React.MouseEvent<HTMLElement>) {
-  if (e.button !== 0 || e.detail < 2 || e.shiftKey) return;
+  if (e.button !== 0 || e.shiftKey) return;
+  const count = countClicks(e);
+  if (count < 3) return;
   const target = e.target as HTMLElement;
   if (target.closest("a, button, input, .note-secret")) return;
   const block = target.closest(BLOCKS);
-  if (!block || !e.currentTarget.contains(block)) return;
-  e.preventDefault();
-  const range = document.createRange();
-  range.selectNodeContents(block);
-  const nested = Array.from(block.children).find((c) => /^[UO]L$/.test(c.tagName));
-  if (nested) range.setEndBefore(nested);
   const selection = window.getSelection();
-  selection?.removeAllRanges();
-  selection?.addRange(range);
+  if (!selection || !block || !e.currentTarget.contains(block)) return;
+  e.preventDefault();
+  if (count === 3) {
+    selectLine(selection);
+  } else {
+    const range = document.createRange();
+    range.selectNodeContents(block);
+    const nested = Array.from(block.children).find((c) => /^[UO]L$/.test(c.tagName));
+    if (nested) range.setEndBefore(nested);
+    selection.removeAllRanges();
+    selection.addRange(range);
+  }
+  for (let n = selection.toString().match(/\s*$/)![0].length; n > 0; n--) selection.modify("extend", "backward", "character");
 }
 
-/** onMouseDown of an editor: a triple click takes the paragraph, also when it
- *  is written in several lines. */
+/** onMouseDown of an editor: the same steps, where the paragraph may be
+ *  written in several lines. */
 export function selectParagraph(e: React.MouseEvent<HTMLTextAreaElement>) {
-  if (e.button !== 0 || e.detail !== 3 || e.shiftKey) return;
+  if (e.button !== 0 || e.shiftKey) return;
+  const count = countClicks(e);
+  if (count < 3) return;
   const ta = e.currentTarget;
-  const [start, end] = paragraphAt(ta.value, ta.selectionStart);
-  if (start === end) return;
+  const selection = window.getSelection();
+  if (count === 3 && selection) selectLine(selection);
+  const [start, end] = count === 3 ? [ta.selectionStart, ta.selectionEnd] : paragraphAt(ta.value, ta.selectionStart);
   e.preventDefault();
-  ta.setSelectionRange(start, end);
+  const text = ta.value.slice(start, end).trimEnd();
+  if (text) ta.setSelectionRange(start, start + text.length);
 }

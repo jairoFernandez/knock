@@ -8,9 +8,10 @@ interface Props {
   scope: NoteScope;
   name: string;
   encrypted: boolean;
-  onFollow: (inner: string) => void;
-  onOpen: (scope: NoteScope, name: string) => void;
+  onFollow: (inner: string, newTab: boolean) => void;
   onRelations: (relations: string[]) => Promise<void>;
+  /** For the elements with `data-note-ref`. */
+  linkEvents: React.HTMLAttributes<HTMLElement>;
 }
 
 const OPEN_KEY = "knock.notes.linksOpen";
@@ -33,14 +34,15 @@ function uniqueLinks(links: readonly NoteLink[]): NoteLink[] {
   });
 }
 
-function linkTitle(l: NoteLink): string {
+/** Notes have their own card; what else there is to say of a link. */
+function linkTitle(l: NoteLink): string | undefined {
   if (l.kind === "broken") return t("Nothing with this name: click to create the note");
   if (l.heading_found === false) return t("{target} has no heading \"{heading}\"", { target: l.target, heading: l.heading ?? "" });
-  return l.scope ? `${l.scope}: ${l.target}` : l.target;
+  return l.kind === "note" ? undefined : l.target;
 }
 
 /** Backlinks and links of the open note; relations when it is encrypted. */
-export function NoteLinksPanel({ index, scope, name, encrypted, onFollow, onOpen, onRelations }: Props) {
+export function NoteLinksPanel({ index, scope, name, encrypted, onFollow, onRelations, linkEvents }: Props) {
   const [open, setOpen] = useState(readOpen);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
@@ -87,6 +89,12 @@ export function NoteLinksPanel({ index, scope, name, encrypted, onFollow, onOpen
     }
   }
 
+  /** What a chip needs to behave as a link of the text. */
+  const link = (inner: string) => ({
+    "data-note-ref": inner,
+    onClick: (e: React.MouseEvent) => onFollow(inner, e.metaKey || e.ctrlKey),
+  });
+
   const summary = [
     tn(backlinks.length, "{count} backlink", "{count} backlinks"),
     encrypted
@@ -101,7 +109,7 @@ export function NoteLinksPanel({ index, scope, name, encrypted, onFollow, onOpen
         <span aria-hidden>{open ? "▾" : "▸"}</span> {summary}
       </button>
       {open && (
-        <div className="notes-links-body">
+        <div className="notes-links-body" {...linkEvents}>
           <div className="notes-links-col">
             <div className="notes-section-title">{t("Linked from")}</div>
             {backlinks.length === 0 && <div className="notes-links-empty">{t("No note links here")}</div>}
@@ -110,8 +118,7 @@ export function NoteLinksPanel({ index, scope, name, encrypted, onFollow, onOpen
                 <button
                   key={`${b.scope}:${b.name}`}
                   className="notes-chip"
-                  title={`${b.scope}: ${b.name}`}
-                  onClick={() => onOpen(b.scope, b.name)}
+                  {...link(`${b.scope}:${b.name}`)}
                 >
                   {b.name}
                   {b.count > 1 && <em>×{b.count}</em>}
@@ -129,7 +136,7 @@ export function NoteLinksPanel({ index, scope, name, encrypted, onFollow, onOpen
                 <div className="notes-chips">
                   {relations.map((r, i) => (
                     <span key={r} className={`notes-chip ${note?.links[i]?.kind ?? ""}`}>
-                      <button onClick={() => onFollow(r)}>{refLabel(r)}</button>
+                      <button {...link(r)}>{refLabel(r)}</button>
                       <button
                         className="notes-chip-remove"
                         aria-label={t("Remove relation {name}", { name: r })}
@@ -175,7 +182,7 @@ export function NoteLinksPanel({ index, scope, name, encrypted, onFollow, onOpen
                       key={l.raw}
                       className={`notes-chip ${l.kind}${l.heading_found === false ? " broken" : ""}`}
                       title={linkTitle(l)}
-                      onClick={() => onFollow(innerOf(l.raw))}
+                      {...link(innerOf(l.raw))}
                     >
                       {refLabel(innerOf(l.raw).replace(/\\?\|.*$/, ""))}
                     </button>
