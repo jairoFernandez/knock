@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
@@ -21,8 +21,10 @@ import {
 import { FileBrowser } from "./FileBrowser";
 import { GitPanel } from "./GitPanel";
 import { KubeconfigsView } from "./KubeconfigsView";
-import { NotesView } from "./NotesView";
-import { TrainView } from "./training/TrainView";
+import { NotesView, type NoteRequest } from "./NotesView";
+import { IS_MAC } from "./NoteToolbar";
+import { SearchPalette, type SearchTarget } from "./SearchPalette";
+import { TrainView, type TrainRequest } from "./training/TrainView";
 import { WindowControls, detectIsMac } from "./WindowControls";
 import { Splitter } from "./Splitter";
 import { usePersistedNumber, usePersistedString, useConfirm } from "./hooks";
@@ -209,6 +211,13 @@ export function App() {
   const [colorTarget, setColorTarget] = useState<string | null>(null);
   const [showAppearance, setShowAppearance] = useState(false);
   const [openedFile, setOpenedFile] = useState<MarkdownFile | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [noteRequest, setNoteRequest] = useState<NoteRequest | null>(null);
+  const [trainRequest, setTrainRequest] = useState<TrainRequest | null>(null);
+  const [kubeRequest, setKubeRequest] = useState<{ name: string; project: string } | null>(null);
+  const noteRequestDone = useCallback(() => setNoteRequest(null), []);
+  const trainRequestDone = useCallback(() => setTrainRequest(null), []);
+  const kubeRequestDone = useCallback(() => setKubeRequest(null), []);
   const [sidebarWidth, setSidebarWidth] = usePersistedNumber("knock.layout.sidebar", 260);
   const [responseWidth, setResponseWidth] = usePersistedNumber("knock.layout.response", 480);
   const [toolsWidth, setToolsWidth] = usePersistedNumber("knock.layout.tools", 320);
@@ -272,6 +281,20 @@ export function App() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [uiScale]);
+
+  // ⌘K / Ctrl+K (or P) searches everything. The note editor keeps Ctrl+K for
+  // links, and the terminal its own keys.
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      const mod = IS_MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
+      if (!mod || e.altKey || e.shiftKey || e.defaultPrevented || !/^[kp]$/i.test(e.key)) return;
+      if ((e.target as HTMLElement).classList?.contains("xterm-helper-textarea")) return;
+      e.preventDefault();
+      if (!document.querySelector(".modal-backdrop:not(.search-backdrop), .mdfile")) setSearching((s) => !s);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   // Terminal shortcuts. Capture phase so they win over xterm's own key
   // handling; arrow combos are ignored while a regular text field has focus
@@ -520,6 +543,60 @@ export function App() {
     }
   }
 
+  function leaveWorkspace() {
+    setWorkspace(null);
+    setSelected(null);
+    setForm(null);
+    setRuns({});
+    setViewIdx({});
+    setError(null);
+  }
+
+  /** Goes to what was picked in the global search. */
+  function openTarget(target: SearchTarget) {
+    setSearching(false);
+    const toGlobal = (mode: GlobalRailMode) => {
+      // The workspace layout has no way back from these views.
+      if (workspace) leaveWorkspace();
+      setGlobalMode(mode);
+    };
+    switch (target.kind) {
+      case "note":
+        if (workspace) {
+          setGlobalMode("requests");
+          setProjectMode("notes");
+        } else setGlobalMode("notes");
+        setNoteRequest(target);
+        return;
+      case "entry":
+      case "file":
+        setGlobalMode("requests");
+        setProjectMode(target.kind === "file" ? "files" : "workspace");
+        setSelected(target.rel);
+        return;
+      case "project":
+        setGlobalMode("requests");
+        setProjectMode(target.mode);
+        return;
+      case "workspace":
+        void openWorkspaceAt(target.root, workspace ? "secondary" : "primary");
+        return;
+      case "tool":
+        setActiveTool(target.tool);
+        return;
+      case "global":
+        toGlobal(target.mode);
+        return;
+      case "kubeconfig":
+        toGlobal("kube");
+        setKubeRequest({ name: target.name, project: target.project });
+        return;
+      default:
+        toGlobal("train");
+        setTrainRequest({ kind: target.kind, id: target.id });
+    }
+  }
+
   const isRequest = (selected?.startsWith("requests/") && selected.endsWith(".toml")) ?? false;
   const isOpenApi =
     selected === "openapi/spec.json" || selected === "openapi/spec.yaml";
@@ -679,6 +756,26 @@ export function App() {
     setTerminalDockExpanded(true);
   }
 
+  const searchButton = (
+    <button className="topbar-search" onClick={() => setSearching(true)} title={t("Search everything")}>
+      <svg width="12" height="12" viewBox="0 0 14 14" fill="none" aria-hidden>
+        <circle cx="6" cy="6" r="4" stroke="currentColor" strokeWidth="1.4" />
+        <path d="M9 9l3.2 3.2" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+      </svg>
+      {t("Search")}
+      <kbd>{IS_MAC ? "⌘K" : "Ctrl+K"}</kbd>
+    </button>
+  );
+  const searchPalette = searching && (
+    <SearchPalette
+      workspaceRoot={workspace?.root ?? null}
+      workspaceName={workspace?.name}
+      entries={workspace ? entries : []}
+      onOpen={openTarget}
+      onClose={() => setSearching(false)}
+    />
+  );
+
   if (!workspace) {
     const dashCols = activeTool ? `44px 1fr 4px ${toolsWidth}px 36px` : `44px 1fr 36px`;
     return (
@@ -692,6 +789,7 @@ export function App() {
         <div className="topbar" data-tauri-drag-region>
           <h1 data-tauri-drag-region>KNOCK</h1>
           <div className="topbar-spacer" data-tauri-drag-region />
+          {searchButton}
           <WindowControls />
         </div>
         <GlobalRail mode={globalMode} onChange={setGlobalMode} />
@@ -701,11 +799,13 @@ export function App() {
             onTerminalStarted={() => {
               setTerminalDockExpanded(true);
             }}
+            request={kubeRequest}
+            onRequestDone={kubeRequestDone}
           />
         ) : globalMode === "notes" ? (
-          <NotesView workspaceRoot={null} confirm={confirm} />
+          <NotesView workspaceRoot={null} confirm={confirm} request={noteRequest} onRequestDone={noteRequestDone} />
         ) : globalMode === "train" ? (
-          <TrainView />
+          <TrainView request={trainRequest} onRequestDone={trainRequestDone} />
         ) : (
           <Dashboard
             onOpen={(root) => openWorkspaceAt(root, "primary")}
@@ -763,6 +863,7 @@ export function App() {
             }}
           />
         )}
+        {searchPalette}
         {confirmPending && (
           <ConfirmDialog
             {...confirmPending}
@@ -821,14 +922,7 @@ export function App() {
       <div className="topbar" data-tauri-drag-region>
         <button
           className="back-btn"
-          onClick={() => {
-            setWorkspace(null);
-            setSelected(null);
-            setForm(null);
-            setRuns({});
-            setViewIdx({});
-            setError(null);
-          }}
+          onClick={leaveWorkspace}
           title={t("Back to dashboard")}
         >
           <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
@@ -995,6 +1089,7 @@ export function App() {
           </div>
         </div>
         <div className="topbar-spacer" data-tauri-drag-region />
+        {searchButton}
         {workspace && envs.length > 0 && (
           <select
             className="env-select"
@@ -1314,6 +1409,8 @@ export function App() {
             workspaceRoot={workspace.root}
             workspaceName={workspace.name ?? undefined}
             confirm={confirm}
+            request={noteRequest}
+            onRequestDone={noteRequestDone}
             onOpenFile={(rel) => {
               setSelected(rel);
               setProjectMode("workspace");
@@ -1330,6 +1427,8 @@ export function App() {
             onTerminalStarted={() => {
               setTerminalDockExpanded(true);
             }}
+            request={kubeRequest}
+            onRequestDone={kubeRequestDone}
           />
         )}
         {globalMode === "requests" && projectMode === "mock" && workspace && (
@@ -1573,6 +1672,7 @@ export function App() {
           }}
         />
       )}
+      {searchPalette}
       {confirmPending && (
         <ConfirmDialog
           {...confirmPending}

@@ -1,5 +1,7 @@
 // Pure helpers for the notes view (no DOM, no Tauri): unit-tested in tests/notesModel.test.mjs.
 
+import { foldText } from "./searchModel.js";
+
 export type NoteScope = "global" | "workspace";
 
 export interface NoteMeta {
@@ -40,15 +42,15 @@ export function filterNotes<T extends { name: string }>(
   query: string,
   tagsOf: (note: T) => readonly string[] = () => [],
 ): T[] {
-  const q = query.trim().toLowerCase();
+  const q = foldText(query.trim());
   if (!q) return [...notes];
   if (q.startsWith("#")) {
     const tag = q.slice(1);
     return notes.filter(
-      (n) => n.name.toLowerCase().includes(q) || tagsOf(n).some((t) => t.toLowerCase().startsWith(tag)),
+      (n) => foldText(n.name).includes(q) || tagsOf(n).some((t) => foldText(t).startsWith(tag)),
     );
   }
-  return notes.filter((n) => n.name.toLowerCase().includes(q));
+  return notes.filter((n) => foldText(n.name).includes(q));
 }
 
 const FENCE = /^\s{0,3}(`{3,}|~{3,})/;

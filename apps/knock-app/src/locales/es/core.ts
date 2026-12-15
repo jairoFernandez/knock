@@ -173,4 +173,15 @@ export const CORE: Record<string, string> = {
     "Las notas cifradas no admiten imágenes: la carpeta de adjuntos no está cifrada.",
   "{count} image": "{count} imagen",
   "{count} images": "{count} imágenes",
+
+  // Global search
+  Search: "Buscar",
+  "Search everything": "Buscar en todo",
+  "Search notes, requests, tools, workspaces…": "Busca notas, peticiones, herramientas, espacios…",
+  Note: "Nota",
+  Problem: "Problema",
+  Lesson: "Lección",
+  Tool: "Herramienta",
+  Configuration: "Configuración",
+  Section: "Sección",
 };

@@ -14,6 +14,9 @@ const LINK_SHARE: f64 = 0.25;
 const LINK_SOURCES: usize = 5;
 const MIN_PREFIX: usize = 4;
 const EXCERPT_CHARS: usize = 400;
+const SNIPPET_CHARS: usize = 140;
+/// Text of the line kept before the match in a snippet.
+const SNIPPET_LEAD: usize = 30;
 /// From here on two notes are about the same thing.
 const SIMILAR: f64 = 0.5;
 
@@ -200,6 +203,82 @@ fn excerpt(text: &str, words: &[String]) -> String {
     out
 }
 
+/// Lowercase and without accents, one char for each char of `text`.
+fn fold_text(text: &str) -> String {
+    text.chars()
+        .map(|c| fold(c.to_lowercase().next().unwrap_or(c)))
+        .collect()
+}
+
+pub struct Found<'a> {
+    pub entry: &'a Entry,
+    /// Line of the text (from 1) with most of the words and a piece of it;
+    /// `None` when they are only in the name or the tags.
+    pub line: Option<(usize, String)>,
+}
+
+/// Notes with every word of the query in their name, tags or text. Unlike
+/// [`search`] a piece of a word is enough: it serves a search box, whose query
+/// is half written most of the time. Those named like the query go first, then
+/// the latest.
+pub fn find<'a>(graph: &'a Graph, query: &str, limit: usize) -> Vec<Found<'a>> {
+    let query = fold_text(query);
+    let words: Vec<&str> = query.split_whitespace().collect();
+    if words.is_empty() {
+        return Vec::new();
+    }
+    let mut found: Vec<(bool, Found)> = graph
+        .entries()
+        .iter()
+        .filter_map(|e| {
+            let name = fold_text(&e.id.name);
+            let tags = fold_text(&e.tags.join(" "));
+            let raw = e.text.as_deref().unwrap_or("");
+            let text = fold_text(raw);
+            words
+                .iter()
+                .all(|w| name.contains(w) || tags.contains(w) || text.contains(w))
+                .then(|| {
+                    let named = words.iter().all(|w| name.contains(w));
+                    let line = best_line(raw, &text, &words);
+                    (named, Found { entry: e, line })
+                })
+        })
+        .collect();
+    found.sort_by(|(a_named, a), (b_named, b)| {
+        b_named
+            .cmp(a_named)
+            .then_with(|| b.entry.meta.modified.cmp(&a.entry.meta.modified))
+    });
+    found.truncate(limit);
+    found.into_iter().map(|(_, f)| f).collect()
+}
+
+fn best_line(raw: &str, folded: &str, words: &[&str]) -> Option<(usize, String)> {
+    let mut best: Option<(usize, usize, &str, &str)> = None;
+    for (i, (line, folded)) in raw.split('\n').zip(folded.split('\n')).enumerate() {
+        let hits = words.iter().filter(|w| folded.contains(**w)).count();
+        if hits > best.map_or(0, |b| b.0) {
+            best = Some((hits, i + 1, line, folded));
+        }
+    }
+    let (_, number, line, folded) = best?;
+    let at = words.iter().filter_map(|w| folded.find(w)).min()?;
+    let before = folded[..at].chars().count();
+    let start = if before > SNIPPET_LEAD {
+        before - SNIPPET_LEAD
+    } else {
+        0
+    };
+    let mut snippet: String = line.chars().skip(start).take(SNIPPET_CHARS).collect();
+    if line.chars().count() > start + SNIPPET_CHARS {
+        snippet.push('…');
+    }
+    let snippet = snippet.trim();
+    let lead = if start > 0 { "…" } else { "" };
+    Some((number, format!("{lead}{snippet}")))
+}
+
 /// Share of the words of the smaller set found in the other one.
 fn overlap(a: &HashSet<String>, b: &HashSet<String>) -> f64 {
     let small = a.len().min(b.len());
@@ -310,6 +389,46 @@ mod tests {
         assert_eq!(m[1].entry.id.name, "Rollback");
         assert_eq!(m[1].via.as_ref().unwrap().name, "Deploy");
         assert_eq!(m[1].via.as_ref().unwrap().scope, Scope::Global);
+    }
+
+    #[test]
+    fn finds_pieces_of_words_anywhere_in_the_note() {
+        let (_d, g) = graph(&[
+            ("Servidores", "# Lista\n\nla conexión con Postgres\notra"),
+            ("Conexiones", "nada"),
+            ("Vacía", "#redes/vpn"),
+        ]);
+        let q = |query: &str| -> Vec<(String, Option<(usize, String)>)> {
+            find(&g, query, 10)
+                .into_iter()
+                .map(|f| (f.entry.id.name.clone(), f.line))
+                .collect()
+        };
+        let found = q("CONEXIO");
+        assert_eq!(found[0], ("Conexiones".to_string(), None));
+        assert_eq!(
+            found[1],
+            (
+                "Servidores".to_string(),
+                Some((3, "la conexión con Postgres".to_string()))
+            )
+        );
+        // Every word, wherever each one is.
+        assert_eq!(q("servid postg").len(), 1);
+        assert!(q("servid vpn").is_empty());
+        assert_eq!(q("#redes")[0].0, "Vacía");
+        assert!(q("  ").is_empty());
+    }
+
+    #[test]
+    fn snippets_of_long_lines_start_near_the_match() {
+        let text = format!("{} aguja {}", "ñ".repeat(200), "x".repeat(300));
+        let (_d, g) = graph(&[("Larga", &text)]);
+        let (line, snippet) = find(&g, "aguja", 1)[0].line.clone().unwrap();
+        assert_eq!(line, 1);
+        assert!(snippet.starts_with("…ñ") && snippet.ends_with("x…"));
+        assert!(snippet.contains(" aguja "));
+        assert!(snippet.chars().count() <= SNIPPET_CHARS + 2);
     }
 
     #[test]

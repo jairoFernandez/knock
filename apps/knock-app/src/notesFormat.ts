@@ -33,6 +33,31 @@ function lineBounds(value: string, start: number, end: number): [number, number]
   return [from, nl === -1 ? value.length : nl];
 }
 
+/** Lines that are a block by themselves: headings, fences and table rows. */
+const LONE_LINE = /^\s*(?:#{1,6} |```|~~~|\|)/;
+const BLOCK_START = /^\s*(?:[-*+] |\d+[.)] )/;
+
+/** The paragraph or list item at `pos`, without the newline after it. */
+export function paragraphAt(value: string, pos: number): [number, number] {
+  let [from, to] = lineBounds(value, pos, pos);
+  const own = value.slice(from, to);
+  if (!own.trim()) return [pos, pos];
+  if (LONE_LINE.test(own)) return [from, to];
+  while (from > 0 && !BLOCK_START.test(value.slice(from, to))) {
+    const [start, end] = lineBounds(value, from - 1, from - 1);
+    const line = value.slice(start, end);
+    if (!line.trim() || LONE_LINE.test(line)) break;
+    from = start;
+  }
+  while (to < value.length) {
+    const [start, end] = lineBounds(value, to + 1, to + 1);
+    const line = value.slice(start, end);
+    if (!line.trim() || LONE_LINE.test(line) || BLOCK_START.test(line)) break;
+    to = end;
+  }
+  return [from, to];
+}
+
 const LIST_PREFIX = /^(\s*)(?:[-*+] \[[ xX]\] |[-*+] |\d+[.)] |> )/;
 
 /** Starts every selected line with `prefix(i)`, or removes it when they all

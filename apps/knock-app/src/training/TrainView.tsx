@@ -71,7 +71,18 @@ type Pane =
       durationMs: number;
     };
 
-export function TrainView() {
+export interface TrainRequest {
+  kind: "problem" | "lesson" | "design";
+  id: string;
+}
+
+interface Props {
+  /** What to open, asked for from outside (the global search). */
+  request?: TrainRequest | null;
+  onRequestDone?: () => void;
+}
+
+export function TrainView({ request, onRequestDone }: Props) {
   const [data, setData] = useState<Overview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<"practice" | "learn" | "design">("practice");
@@ -249,6 +260,21 @@ export function TrainView() {
       setError(String(e));
     }
   }
+
+  useEffect(() => {
+    if (!request || !data) return;
+    if (request.kind === "problem") {
+      setTab("practice");
+      setPicking(data.problems.find((p) => p.id === request.id) ?? null);
+    } else if (request.kind === "lesson") {
+      setTab("learn");
+      void openLesson(request.id);
+    } else {
+      setTab("design");
+      void openDesign(request.id);
+    }
+    onRequestDone?.();
+  }, [request, data, onRequestDone]);
 
   if (!data) {
     return (

@@ -92,7 +92,7 @@ const icon = (d: ReactNode) => (
   </svg>
 );
 
-const IS_MAC = typeof navigator !== "undefined" && /Mac/i.test(navigator.platform);
+export const IS_MAC = typeof navigator !== "undefined" && /Mac/i.test(navigator.platform);
 const key = (k: string) => (IS_MAC ? `⌘${k}` : `Ctrl+${k}`);
 
 interface Button {

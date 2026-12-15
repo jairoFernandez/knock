@@ -7,6 +7,7 @@ import {
   insertBlock,
   insertLink,
   newTable,
+  paragraphAt,
   splitRow,
   tableKey,
   toggleLinePrefix,
@@ -97,4 +98,19 @@ test("attachments are found once; image markdown escapes awkward paths", () => {
   assert.deepEqual(attachmentsIn(md), ["attachments/x.png", "attachments/my shot.png"]);
   assert.equal(imageMarkdown("attachments/s-1.png", "Screen Shot.png"), "![Screen Shot](attachments/s-1.png)");
   assert.equal(imageMarkdown("attachments/a b.png", "a b.png"), "![a b](<attachments/a b.png>)");
+});
+
+test("the paragraph at the caret spans its lines", () => {
+  const text = "# Title\nfirst line\nsecond line\n\n- one\n  more\n- two\n| a | b |\n";
+  const at = (word) => text.slice(...paragraphAt(text, text.indexOf(word)));
+  assert.equal(at("Title"), "# Title");
+  assert.equal(at("first"), "first line\nsecond line");
+  assert.equal(at("second"), "first line\nsecond line");
+  assert.equal(at("one"), "- one\n  more");
+  assert.equal(at("more"), "- one\n  more");
+  assert.equal(at("two"), "- two");
+  assert.equal(at("| a"), "| a | b |");
+  assert.deepEqual(paragraphAt("\nx", 0), [0, 0]);
+  assert.deepEqual(paragraphAt("", 0), [0, 0]);
+  assert.deepEqual(paragraphAt("x", 1), [0, 1]);
 });

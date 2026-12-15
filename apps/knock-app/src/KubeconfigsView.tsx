@@ -38,11 +38,16 @@ interface TerminalInfo {
 interface KubeconfigsViewProps {
   onTerminalContextChange?: (args: KubeTerminalSpawnArgs | null) => void;
   onTerminalStarted?: () => void;
+  /** Kubeconfig to show, asked for from outside (the global search). */
+  request?: { name: string; project: string } | null;
+  onRequestDone?: () => void;
 }
 
 export function KubeconfigsView({
   onTerminalContextChange,
   onTerminalStarted,
+  request,
+  onRequestDone,
 }: KubeconfigsViewProps) {
   const [storeDir, setStoreDir] = useState<string>("");
   const [entries, setEntries] = useState<KubeEntry[]>([]);
@@ -108,6 +113,12 @@ export function KubeconfigsView({
     refresh();
     loadSettings();
   }, [refresh, loadSettings]);
+
+  useEffect(() => {
+    if (!request) return;
+    setMode({ kind: "use", name: request.name, project: request.project });
+    onRequestDone?.();
+  }, [request, onRequestDone]);
 
   async function changePreferredTerminal(id: string) {
     setPreferredTerminal(id);

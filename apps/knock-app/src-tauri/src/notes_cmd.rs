@@ -3,6 +3,7 @@ use knock_core::note_attachments;
 use knock_core::note_export;
 use knock_core::note_graph::{self, Graph, Link, Stores};
 use knock_core::note_history::{self, Pending};
+use knock_core::note_search;
 use knock_core::notes::{self, NoteMeta, Scope};
 use knock_core::Workspace;
 use serde::Serialize;
@@ -224,6 +225,43 @@ pub async fn notes_index(root: Option<String>) -> Result<NotesIndex, String> {
             requests,
             flows,
         })
+    })
+    .await
+}
+
+#[derive(Serialize)]
+pub struct NoteHit {
+    pub scope: Scope,
+    pub name: String,
+    pub encrypted: bool,
+    /// Line of the text with the match; `None` if it is in the name or a tag.
+    pub line: Option<usize>,
+    pub snippet: Option<String>,
+}
+
+const MAX_SEARCH_HITS: usize = 100;
+
+/// Notes with every word of `query` in their name, tags or text. The text of
+/// encrypted notes can't be searched, and secrets are masked: a snippet would
+/// put them on screen.
+#[tauri::command]
+pub async fn notes_search(root: Option<String>, query: String) -> Result<Vec<NoteHit>, String> {
+    let stores = stores(root.as_deref())?;
+    blocking(move || {
+        let graph = Graph::load(&stores, |t| note_export::mask_secrets(&t))?;
+        Ok(note_search::find(&graph, &query, MAX_SEARCH_HITS)
+            .into_iter()
+            .map(|f| {
+                let (line, snippet) = f.line.unzip();
+                NoteHit {
+                    scope: f.entry.id.scope,
+                    name: f.entry.id.name.clone(),
+                    encrypted: f.entry.meta.encrypted,
+                    line,
+                    snippet,
+                }
+            })
+            .collect())
     })
     .await
 }

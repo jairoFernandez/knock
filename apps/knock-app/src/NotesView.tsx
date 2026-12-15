@@ -23,12 +23,35 @@ import {
 } from "./notesModel";
 import { markdownToHtml, type ImageResolver } from "./notesMarkdown";
 import { IMAGE_EXTENSIONS, IMAGE_TYPES, attachmentsIn, imageMarkdown, imageType, insertBlock, tableKey } from "./notesFormat";
-import { NoteToolbar, actionEdit, applyEdit, type ToolbarAction } from "./NoteToolbar";
+import { IS_MAC, NoteToolbar, actionEdit, applyEdit, type ToolbarAction } from "./NoteToolbar";
+import { NoteTabsBar } from "./NoteTabsBar";
 import { NoteReview, type NoteReviewData } from "./NoteReview";
 import { NoteLinksPanel } from "./NoteLinksPanel";
 import { NotesGraph } from "./NotesGraphView";
 import { NoteExportModal } from "./NoteExportModal";
 import { caretPosition, type CaretPosition } from "./caretPosition";
+import { historyInput, historyKey, isTextField, selectBlock, selectParagraph, showEdit, typedEdit, type HistoryStep } from "./textEditing";
+import { Marked } from "./Marked";
+import { useNoteFavorites } from "./noteFavorites";
+import type { NoteHit } from "./SearchPalette";
+import { foldText, queryWords } from "./searchModel";
+import { newHistory, recordEdit, redoEdit, undoEdit, type StepOptions, type TextHistory } from "./textHistory";
+import {
+  NO_TABS,
+  activateTab,
+  closeTab,
+  currentNote,
+  cycleTab,
+  openInNewTab,
+  openNote,
+  parseTabs,
+  removeNotes,
+  renameNote,
+  stepNote,
+  visit,
+  type NoteId,
+  type NoteTabs,
+} from "./notesTabs";
 import {
   authorsLabel,
   completeRef,
@@ -43,6 +66,12 @@ import {
   type RefSuggestion,
 } from "./noteRefs";
 
+/** A note to open, asked for from outside (the global search). */
+export interface NoteRequest extends NoteId {
+  /** What was searched: the note opens where it is. */
+  query?: string;
+}
+
 interface Props {
   /** Open workspace, if any: enables the per-workspace section. */
   workspaceRoot: string | null;
@@ -50,16 +79,21 @@ interface Props {
   confirm: (opts: ConfirmOptions) => Promise<boolean>;
   /** Open a workspace file (request or flow) linked from a note. */
   onOpenFile?: (rel: string) => void;
-}
-
-interface Selection {
-  scope: NoteScope;
-  name: string;
+  request?: NoteRequest | null;
+  onRequestDone?: () => void;
 }
 
 type Layout = "edit" | "split" | "preview";
 type SaveState = "saved" | "dirty" | "saving" | "error";
 type PassDialog = { kind: "encrypt" } | { kind: "change" } | null;
+
+/** How a note was when another one took its place on screen. */
+interface LeftView {
+  tab: number;
+  layout: Layout;
+  preview: number;
+  editor: number;
+}
 
 interface Completion {
   ctx: RefContext;
@@ -73,10 +107,13 @@ const COMPLETION_HEIGHT = 220;
 const AUTOSAVE_MS = 700;
 const DISK_POLL_MS = 3000;
 const REINDEX_MS = 1000;
+const SEARCH_MS = 150;
+const FOUND_MS = 1600;
 const MIN_PASSPHRASE = 8;
 
 type SidebarMode = "list" | "tags";
 const SIDEBAR_MODE_KEY = "knock.notes.sidebar";
+const TABS_KEY = "knock.notes.tabs";
 const UNTAGGED = "\u0000untagged";
 const PRIVATE = "\u0000private";
 
@@ -85,6 +122,17 @@ function storedSidebarMode(): SidebarMode {
     return localStorage.getItem(SIDEBAR_MODE_KEY) === "tags" ? "tags" : "list";
   } catch {
     return "list";
+  }
+}
+
+/** Each workspace keeps its own tabs, and so do the global notes. */
+const tabsKey = (root: string | null) => `${TABS_KEY}:${root ?? "global"}`;
+
+function storedTabs(root: string | null): NoteTabs {
+  try {
+    return parseTabs(localStorage.getItem(tabsKey(root)));
+  } catch {
+    return NO_TABS;
   }
 }
 
@@ -98,7 +146,7 @@ function pruneTags(nodes: TagNode<IndexedNote>[], q: string): TagNode<IndexedNot
   });
 }
 
-const keyOf = (s: Selection) => `${s.scope}\u0000${s.name}`;
+const keyOf = (s: NoteId) => `${s.scope}\u0000${s.name}`;
 
 // DOMPurify's default list plus blob:, the URLs of images loaded from the
 // notes' attachments folder.
@@ -143,14 +191,18 @@ const LOCK_ICON = (
   </svg>
 );
 
-export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }: Props) {
+export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile, request, onRequestDone }: Props) {
   const [lists, setLists] = useState<Record<NoteScope, NoteMeta[]>>({ global: [], workspace: [] });
   const [index, setIndex] = useState<NotesIndex>(EMPTY_INDEX);
   const [query, setQuery] = useState("");
+  /** Notes with the query in their text, by `keyOf`. */
+  const [hits, setHits] = useState<ReadonlyMap<string, NoteHit>>(() => new Map());
+  const favorites = useNoteFavorites(workspaceRoot);
   const [sideMode, setSideMode] = useState<SidebarMode>(storedSidebarMode);
   const [tagFilter, setTagFilter] = useState<string[]>([]);
   const [openTags, setOpenTags] = useState<ReadonlySet<string>>(() => new Set());
-  const [selected, setSelected] = useState<Selection | null>(null);
+  const [tabs, setTabs] = useState(() => storedTabs(workspaceRoot));
+  const selected = currentNote(tabs);
   const [content, setContent] = useState("");
   const [locked, setLocked] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -163,7 +215,7 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
   const [layout, setLayout] = useState<Layout>("preview");
   const [conflict, setConflict] = useState(false);
   const [completion, setCompletion] = useState<Completion | null>(null);
-  const [nameDraft, setNameDraft] = useState("");
+  const [nameDraft, setNameDraft] = useState(selected?.name ?? "");
   const [passDialog, setPassDialog] = useState<PassDialog>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [graphOpen, setGraphOpen] = useState(false);
@@ -177,24 +229,47 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
   const passes = useRef(new Map<string, string>());
   const savedRef = useRef("");
   const contentRef = useRef("");
-  const selectedRef = useRef<Selection | null>(null);
+  const tabsRef = useRef(tabs);
+  const tabsRoot = useRef(workspaceRoot);
+  const selectedRef = useRef(selected);
   const lockedRef = useRef(false);
   const saveChain = useRef<Promise<void>>(Promise.resolve());
   const editorRef = useRef<HTMLTextAreaElement>(null);
   const previewRef = useRef<HTMLDivElement>(null);
   const loadingRef = useRef(0);
+  /** Only the last note asked for is shown. */
+  const loadTurn = useRef(0);
+  const histories = useRef(new Map<string, TextHistory>());
+  const leftViews = useRef(new Map<string, LeftView>());
+  const pendingScroll = useRef<{ key: string; preview: number; editor: number } | null>(null);
   /** The open note is being renamed, removed or re-encrypted. */
   const busyRef = useRef(false);
   const conflictRef = useRef<"pending" | "overwrite" | null>(null);
+  const pendingFind = useRef<{ key: string; query: string } | null>(null);
   const pendingHeading = useRef<{ key: string; heading: string } | null>(null);
   const syncingScroll = useRef(false);
   /** Attachment → blob URL ("" when it could not be read), per store. */
   const imageUrls = useRef(new Map<string, string>());
   const imagesLoading = useRef(new Set<string>());
 
-  contentRef.current = content;
-  selectedRef.current = selected;
   lockedRef.current = locked;
+
+  // The refs change with the state, not on the next render: a save in between
+  // would write the text of one note in another.
+  const putContent = useCallback((text: string) => {
+    contentRef.current = text;
+    setContent(text);
+  }, []);
+  const putTabs = useCallback((next: NoteTabs) => {
+    tabsRef.current = next;
+    selectedRef.current = currentNote(next);
+    setTabs(next);
+    try {
+      localStorage.setItem(tabsKey(tabsRoot.current), JSON.stringify(next));
+    } catch {
+      // not remembered
+    }
+  }, []);
 
   const rootArg = useCallback(
     (scope: NoteScope) => (scope === "workspace" ? workspaceRoot : null),
@@ -227,11 +302,19 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
 
   useEffect(() => {
     void refresh("workspace");
-    if (selectedRef.current?.scope === "workspace") {
-      setSelected(null);
-      setContent("");
-    }
-  }, [refresh, workspaceRoot]);
+  }, [refresh]);
+
+  useEffect(() => {
+    if (tabsRoot.current === workspaceRoot) return;
+    // After the last save of the note left open in the other workspace.
+    void saveChain.current.then(() => {
+      tabsRoot.current = workspaceRoot;
+      histories.current.clear();
+      leftViews.current.clear();
+      putTabs(storedTabs(workspaceRoot));
+      return showRef.current();
+    });
+  }, [putTabs, workspaceRoot]);
 
   // Any save, rename or removal changes the lists, and with them the index.
   const [indexToken, setIndexToken] = useState(0);
@@ -256,6 +339,29 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
   }, [lists, workspaceRoot, indexToken]);
 
   useEffect(() => {
+    const q = query.trim();
+    if (!q || q.startsWith("#") || sideMode !== "list") {
+      setHits(new Map());
+      return;
+    }
+    let stale = false;
+    const id = window.setTimeout(() => {
+      invoke<NoteHit[]>("notes_search", { root: workspaceRoot, query: q }).then(
+        (found) => {
+          if (!stale) setHits(new Map(found.filter((h) => h.snippet).map((h) => [keyOf(h), h])));
+        },
+        (e) => {
+          if (!stale) setError(errText(e));
+        },
+      );
+    }, SEARCH_MS);
+    return () => {
+      stale = true;
+      window.clearTimeout(id);
+    };
+  }, [query, sideMode, lists, workspaceRoot]);
+
+  useEffect(() => {
     const id = window.setInterval(() => setNow(Date.now()), 60_000);
     return () => window.clearInterval(id);
   }, []);
@@ -265,7 +371,8 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
     const run = async () => {
       const sel = selectedRef.current;
       // An unresolved conflict waits for the user's choice.
-      if (!sel || lockedRef.current || conflictRef.current === "pending") return;
+      // While a note loads, the text still is the one of the note before it.
+      if (!sel || lockedRef.current || loadingRef.current || conflictRef.current === "pending") return;
       const snapshot = contentRef.current;
       if (snapshot === savedRef.current) return;
       setSaveState("saving");
@@ -340,41 +447,87 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
   }, []);
 
   const load = useCallback(
-    async (sel: Selection, encrypted: boolean) => {
-      const pass = passes.current.get(keyOf(sel));
+    async (sel: NoteId) => {
+      if (!selectedRef.current || keyOf(selectedRef.current) !== keyOf(sel)) return;
+      const turn = ++loadTurn.current;
       setError(null);
       conflictRef.current = null;
       setConflict(false);
       setUnlockError(null);
       setUnlockPass("");
-      if (encrypted && !pass) {
-        savedRef.current = "";
-        setContent("");
-        setLocked(true);
-        return;
-      }
       setLoading(true);
       loadingRef.current += 1;
+      let gone = false;
       try {
         const text = await invoke<string>("notes_read", {
           scope: sel.scope,
           root: rootArg(sel.scope),
           name: sel.name,
-          passphrase: pass ?? null,
+          passphrase: passes.current.get(keyOf(sel)) ?? null,
         });
+        if (turn !== loadTurn.current) return;
         savedRef.current = text;
-        setContent(text);
+        putContent(text);
         setLocked(false);
         setSaveState("saved");
       } catch (e) {
-        setError(errText(e));
+        if (turn !== loadTurn.current) return;
+        const msg = errText(e);
+        savedRef.current = "";
+        putContent("");
+        if (msg.includes("passphrase required") || msg.includes("decryption failed")) {
+          passes.current.delete(keyOf(sel));
+          setLocked(true);
+          setLayout("preview");
+        } else {
+          gone = msg.includes("not found");
+          setError(msg);
+        }
       } finally {
         loadingRef.current -= 1;
-        setLoading(false);
+        if (turn === loadTurn.current) setLoading(false);
       }
+      if (gone) await forgetRef.current((n) => keyOf(n) === keyOf(sel));
     },
-    [rootArg],
+    [putContent, rootArg],
   );
+
+  /** Shows the note the tabs say, once they have changed. */
+  async function show(initialLayout: Layout = "preview", scroll?: { preview: number; editor: number }) {
+    const sel = selectedRef.current;
+    setMenuOpen(false);
+    setLayout(initialLayout);
+    setNameDraft(sel?.name ?? "");
+    if (sel) {
+      pendingScroll.current = { key: keyOf(sel), preview: scroll?.preview ?? 0, editor: scroll?.editor ?? 0 };
+      await load(sel);
+      return;
+    }
+    loadTurn.current += 1;
+    savedRef.current = "";
+    conflictRef.current = null;
+    setConflict(false);
+    setLoading(false);
+    setLocked(false);
+    putContent("");
+  }
+
+  const showRef = useRef(show);
+  showRef.current = show;
+
+  /** Takes notes that no longer exist out of the tabs. */
+  async function forget(gone: (n: NoteId) => boolean) {
+    const sel = selectedRef.current;
+    putTabs(removeNotes(tabsRef.current, gone));
+    if (sel && gone(sel)) await show();
+  }
+  const forgetRef = useRef(forget);
+  forgetRef.current = forget;
+
+  // The notes left open the last time.
+  useEffect(() => {
+    void showRef.current();
+  }, []);
 
   /** Bring the open note up to date with the disk, unless it has edits. */
   const syncOpen = useCallback((): Promise<void> => {
@@ -398,22 +551,17 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
         });
         if (!idle() || text === savedRef.current) return;
         savedRef.current = text;
-        setContent(text);
+        putContent(text);
       } catch (e) {
         if (!idle()) return;
-        if (errText(e).includes("not found")) {
-          savedRef.current = "";
-          setSelected(null);
-          setContent("");
-        } else if (errText(e).includes("passphrase required")) {
-          await load(sel, true);
-        }
+        if (errText(e).includes("not found")) await forgetRef.current((n) => keyOf(n) === keyOf(sel));
+        else if (errText(e).includes("passphrase required")) await load(sel);
       }
     };
     // In line with the saves, so it never applies a text older than one.
     saveChain.current = saveChain.current.then(run, run);
     return saveChain.current;
-  }, [load, rootArg]);
+  }, [load, putContent, rootArg]);
 
   useEffect(() => {
     const sync = () => {
@@ -430,18 +578,67 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
     };
   }, [refresh, syncOpen]);
 
-  async function open(sel: Selection, encrypted: boolean, initialLayout: Layout = "preview") {
-    const cur = selectedRef.current;
-    if (cur && keyOf(cur) === keyOf(sel)) return;
+  /** Changes the tabs and shows the note they end up on, saving the open one
+   *  before. `back`: to where that note was left, not to its start. */
+  async function go(change: (t: NoteTabs) => NoteTabs, opts: { layout?: Layout; back?: boolean } = {}) {
+    const from = selectedRef.current;
+    const to = currentNote(change(tabsRef.current));
+    if (from && to && keyOf(from) === keyOf(to)) {
+      putTabs(change(tabsRef.current));
+      return;
+    }
     await flush();
     // Leaving would drop the edits: the conflict has to be resolved first.
     if (conflictRef.current === "pending") return;
-    setMenuOpen(false);
-    setLayout(initialLayout);
-    setSelected(sel);
-    setNameDraft(sel.name);
-    await load(sel, encrypted);
+    const left = tabsRef.current.active;
+    if (selectedRef.current && !loadingRef.current) {
+      leftViews.current.set(keyOf(selectedRef.current), {
+        tab: left,
+        layout,
+        preview: previewRef.current?.scrollTop ?? 0,
+        editor: editorRef.current?.scrollTop ?? 0,
+      });
+    }
+    putTabs(change(tabsRef.current));
+    const sel = selectedRef.current;
+    const view = sel ? leftViews.current.get(keyOf(sel)) : undefined;
+    const switched = tabsRef.current.active !== left;
+    // Only a tab keeps its note as it was, open for editing included.
+    const kept = switched && view?.tab === tabsRef.current.active ? view.layout : undefined;
+    await show(opts.layout ?? kept, switched || opts.back ? view : undefined);
   }
+
+  /** With a `find`, at the part of the note that has those words. */
+  async function open(sel: NoteId, newTab = false, find?: string) {
+    const here = selectedRef.current && keyOf(selectedRef.current) === keyOf(sel);
+    if (here && !newTab && find && !loadingRef.current) {
+      scrollToText(find);
+      return;
+    }
+    pendingFind.current = find ? { key: keyOf(sel), query: find } : null;
+    await go((t) => (newTab ? openInNewTab(t, sel) : openNote(t, sel)));
+  }
+  const step = (delta: number) => go((t) => stepNote(t, delta), { back: true });
+  const newTab = () => go((t) => openInNewTab(t, null));
+
+  /** Handlers of whatever opens a note: ⌘/Ctrl or the middle button, in a new tab. */
+  const opens = (sel: NoteId, find?: string) => ({
+    onClick: (e: React.MouseEvent) => void open(sel, e.metaKey || e.ctrlKey, find),
+    onMouseUp: (e: React.MouseEvent) => {
+      if (e.button === 1) void open(sel, true, find);
+    },
+  });
+  const openHint = t("{key}-click opens it in a new tab", { key: IS_MAC ? "⌘" : "Ctrl" });
+
+  // The swap to the tabs of another workspace goes first (see above).
+  const requestRef = useRef<NoteRequest | null>(null);
+  useEffect(() => {
+    if (!request || requestRef.current === request) return;
+    requestRef.current = request;
+    onRequestDone?.();
+    setGraphOpen(false);
+    void saveChain.current.then(() => open({ scope: request.scope, name: request.name }, false, request.query));
+  });
 
   async function resolveConflict(keep: "mine" | "disk") {
     const sel = selectedRef.current;
@@ -462,13 +659,9 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
       setLists((l) => ({ ...l, [sel.scope]: notes }));
       const meta = notes.find((n) => n.name === sel.name);
       if (meta) {
-        await load(sel, meta.encrypted);
+        await load(sel);
       } else {
-        conflictRef.current = null;
-        setConflict(false);
-        savedRef.current = "";
-        setSelected(null);
-        setContent("");
+        await forget((n) => keyOf(n) === keyOf(sel));
       }
     } catch (e) {
       setError(errText(e));
@@ -489,7 +682,7 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
     try {
       const meta = await invoke<NoteMeta>("notes_create", { scope, root: rootArg(scope), name });
       setLists((l) => ({ ...l, [scope]: [meta, ...l[scope]] }));
-      await open({ scope, name }, false, "split");
+      await go((t) => visit(t, { scope, name }), { layout: "split" });
       if (wanted) return;
       window.setTimeout(() => {
         const input = document.querySelector<HTMLInputElement>(".notes-title-input");
@@ -513,9 +706,10 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
         name: sel.name,
         passphrase: unlockPass,
       });
+      if (selectedRef.current !== sel) return;
       passes.current.set(keyOf(sel), unlockPass);
       savedRef.current = text;
-      setContent(text);
+      putContent(text);
       setLocked(false);
       setUnlockPass("");
       setSaveState("saved");
@@ -533,8 +727,10 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
     await flush();
     if (conflictRef.current === "pending") return;
     passes.current.delete(keyOf(sel));
+    histories.current.delete(keyOf(sel));
+    leftViews.current.delete(keyOf(sel));
     savedRef.current = "";
-    setContent("");
+    putContent("");
     setLocked(true);
     setLayout("preview");
     setMenuOpen(false);
@@ -612,19 +808,23 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
       passes.current.delete(keyOf(sel));
       const next = { scope: sel.scope, name: meta.name };
       if (pass) passes.current.set(keyOf(next), pass);
+      const history = histories.current.get(keyOf(sel));
+      histories.current.delete(keyOf(sel));
+      if (history) histories.current.set(keyOf(next), history);
+      favorites.rename(sel, meta.name);
       setLists((l) => ({
         ...l,
         [sel.scope]: [meta, ...l[sel.scope].filter((n) => n.name !== sel.name)],
       }));
-      setSelected(next);
-      setNameDraft(meta.name);
+      putTabs(renameNote(tabsRef.current, sel, next));
+      if (selectedRef.current && keyOf(selectedRef.current) === keyOf(next)) setNameDraft(meta.name);
       setError(null);
       // The rename may have rewritten references inside this note.
-      if (!meta.encrypted) await load(next, false);
+      if (!meta.encrypted) await load(next);
       await refresh(sel.scope === "global" ? "workspace" : "global");
     } catch (e) {
       setError(errText(e));
-      setNameDraft(sel.name);
+      if (selectedRef.current === sel) setNameDraft(sel.name);
     } finally {
       busyRef.current = false;
     }
@@ -645,11 +845,11 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
     try {
       await invoke("notes_remove", { scope: sel.scope, root: rootArg(sel.scope), name: sel.name });
       passes.current.delete(keyOf(sel));
-      savedRef.current = "";
-      setSelected(null);
-      setContent("");
-      setLocked(false);
+      histories.current.delete(keyOf(sel));
+      leftViews.current.delete(keyOf(sel));
+      favorites.drop(sel);
       setLists((l) => ({ ...l, [sel.scope]: l[sel.scope].filter((n) => n.name !== sel.name) }));
+      await forget((n) => keyOf(n) === keyOf(sel));
     } catch (e) {
       setError(errText(e));
     } finally {
@@ -702,15 +902,102 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
   }, []);
 
   useEffect(() => {
+    const pending = pendingScroll.current;
+    if (!pending || loading || !selected) return;
+    if (pending.key === keyOf(selected)) {
+      if (previewRef.current) previewRef.current.scrollTop = pending.preview;
+      if (editorRef.current) editorRef.current.scrollTop = pending.editor;
+    }
+    pendingScroll.current = null;
+  }, [html, loading, selected]);
+
+  useEffect(() => {
     const pending = pendingHeading.current;
     if (!pending || loading || !html || !selected) return;
     if (pending.key === keyOf(selected)) scrollToHeading(pending.heading);
     pendingHeading.current = null;
   }, [html, loading, selected]);
 
+  useEffect(() => {
+    const pending = pendingFind.current;
+    if (!pending || loading || !html || !selected) return;
+    if (pending.key === keyOf(selected)) scrollToText(pending.query);
+    pendingFind.current = null;
+  }, [html, loading, selected]);
+
   const stats = useMemo(() => noteStats(content), [content]);
 
   useEffect(() => setCompletion(null), [selected, layout, locked]);
+
+  /** Every change the user makes to the open note goes through here. */
+  function edit(next: string, opts?: StepOptions) {
+    const sel = selectedRef.current;
+    if (!sel || lockedRef.current || loadingRef.current) return;
+    const key = keyOf(sel);
+    const history = histories.current.get(key) ?? newHistory();
+    histories.current.set(key, history);
+    recordEdit(history, contentRef.current, next, opts);
+    putContent(next);
+  }
+
+  function stepHistory(which: HistoryStep) {
+    const sel = selectedRef.current;
+    const history = sel && histories.current.get(keyOf(sel));
+    if (!history || lockedRef.current || loadingRef.current) return;
+    const change = (which === "undo" ? undoEdit : redoEdit)(history, contentRef.current);
+    if (!change) return;
+    if (editorRef.current) showEdit(editorRef.current, change);
+    setCompletion(null);
+    putContent(change.value);
+  }
+
+  function onViewKey(e: KeyboardEvent) {
+    if (e.defaultPrevented || e.isComposing || graphOpen || document.querySelector(".modal-backdrop, .mdfile")) return;
+    const target = e.target as HTMLElement;
+    if (target !== document.body && !target.closest?.(".notes-view")) return;
+    const history = historyKey(e);
+    if (history) {
+      // The other fields (name, search) undo by themselves.
+      if (isTextField(target) && target !== editorRef.current) return;
+      e.preventDefault();
+      stepHistory(history);
+      return;
+    }
+    const mod = IS_MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey && !e.altKey;
+    const key = e.key.toLowerCase();
+    const alone = !e.shiftKey && !e.ctrlKey && !e.metaKey;
+    let run: (() => Promise<void>) | null = null;
+    if (IS_MAC ? mod && key === "[" : e.altKey && alone && key === "arrowleft") run = () => step(-1);
+    else if (IS_MAC ? mod && key === "]" : e.altKey && alone && key === "arrowright") run = () => step(1);
+    else if (e.ctrlKey && !e.altKey && !e.metaKey && key === "tab") run = () => go((t) => cycleTab(t, e.shiftKey ? -1 : 1));
+    else if (mod && !e.shiftKey && !e.altKey && key === "t") run = newTab;
+    else if (mod && !e.shiftKey && !e.altKey && key === "w" && tabsRef.current.tabs.length) {
+      run = () => go((t) => closeTab(t, t.active));
+    }
+    if (!run) return;
+    e.preventDefault();
+    void run();
+  }
+  const onViewKeyRef = useRef(onViewKey);
+  onViewKeyRef.current = onViewKey;
+  const stepHistoryRef = useRef(stepHistory);
+  stepHistoryRef.current = stepHistory;
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => onViewKeyRef.current(e);
+    const onInput = (e: InputEvent) => {
+      const which = historyInput(e);
+      if (!which || e.target !== editorRef.current) return;
+      e.preventDefault();
+      stepHistoryRef.current(which);
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("beforeinput", onInput);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("beforeinput", onInput);
+    };
+  }, []);
 
   function updateCompletion(ta: HTMLTextAreaElement) {
     const sel = selectedRef.current;
@@ -737,9 +1024,9 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
   function acceptCompletion(item: RefSuggestion) {
     const ta = editorRef.current;
     if (!ta || !completion) return;
-    const edit = completeRef(ta.value, ta.selectionStart, completion.ctx, item.insert);
-    ta.setRangeText(edit.text, edit.start, edit.end, "end");
-    setContent(ta.value);
+    const ref = completeRef(ta.value, ta.selectionStart, completion.ctx, item.insert);
+    ta.setRangeText(ref.text, ref.start, ref.end, "end");
+    edit(ta.value);
     setCompletion(null);
     ta.focus();
   }
@@ -794,10 +1081,10 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
             ? "newRow"
             : null;
     if (tableMove) {
-      const edit = tableKey(ta.value, ta.selectionStart, tableMove);
-      if (edit) {
+      const move = tableKey(ta.value, ta.selectionStart, tableMove);
+      if (move) {
         e.preventDefault();
-        applyEdit(ta, edit, setContent);
+        applyEdit(ta, move, edit);
         return;
       }
     }
@@ -817,7 +1104,7 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
         ta.setRangeText("  ", lineStart, lineStart, "preserve");
         ta.setSelectionRange(s + 2, end + 2);
       }
-      setContent(ta.value);
+      edit(ta.value);
       return;
     }
     if (e.key === "Enter" && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && !e.nativeEvent.isComposing) {
@@ -834,14 +1121,14 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
       } else {
         ta.setRangeText(`\n${cont.prefix}`, s, s, "end");
       }
-      setContent(ta.value);
+      edit(ta.value);
     }
   }
 
   function runAction(action: ToolbarAction) {
     const ta = editorRef.current;
     if (!ta) return;
-    applyEdit(ta, actionEdit(action, ta.value, ta.selectionStart, ta.selectionEnd), setContent);
+    applyEdit(ta, actionEdit(action, ta.value, ta.selectionStart, ta.selectionEnd), edit);
   }
 
   const imagesBlocked = encrypted
@@ -886,8 +1173,8 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
     if (!lines.length || selectedRef.current !== sel) return;
     const text = lines.join("\n");
     const ta = editorRef.current;
-    if (ta) applyEdit(ta, insertBlock(ta.value, ta.selectionEnd, text), setContent);
-    else setContent((c) => insertBlock(c, c.length, text).value);
+    if (ta) applyEdit(ta, insertBlock(ta.value, ta.selectionEnd, text), edit);
+    else edit(insertBlock(contentRef.current, contentRef.current.length, text).value);
   }
 
   async function pickImages() {
@@ -941,7 +1228,25 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
     found?.scrollIntoView({ block: "start" });
   }
 
-  async function followRef(inner: string) {
+  /** Brings to sight the block of the preview with most words of the query. */
+  function scrollToText(text: string) {
+    const words = queryWords(text);
+    const blocks = Array.from(previewRef.current?.querySelectorAll("p, li, h1, h2, h3, h4, h5, h6, pre, td, th") ?? []);
+    const found = blocks.map((b) => {
+      const content = foldText(b.textContent ?? "");
+      return words.filter((w) => content.includes(w)).length;
+    });
+    const most = Math.max(0, ...found);
+    if (!most) return;
+    const best = blocks.filter((_, i) => found[i] === most);
+    // The innermost: an item also has the text of those nested in it.
+    const el = best.reduce((a, b) => (a.contains(b) ? b : a));
+    el.scrollIntoView({ block: "center" });
+    el.classList.add("note-found");
+    window.setTimeout(() => el.classList.remove("note-found"), FOUND_MS);
+  }
+
+  async function followRef(inner: string, inNewTab = false) {
     const sel = selectedRef.current;
     if (!sel) return;
     const ref = resolveRef(index, sel.scope, inner);
@@ -955,7 +1260,7 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
           return;
         }
         pendingHeading.current = ref.heading ? { key: keyOf(ref), heading: ref.heading } : null;
-        await openByName(ref);
+        await go((t) => (inNewTab ? openInNewTab : visit)(t, { scope: ref.scope, name: ref.name }));
         return;
       case "request":
       case "flow":
@@ -1019,22 +1324,15 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
       }
       await refresh(sel.scope);
       if (review.base === null) {
-        savedRef.current = "";
-        setSelected(null);
-        setContent("");
+        await forget((n) => keyOf(n) === keyOf(sel));
       } else {
-        await load(sel, false);
+        await load(sel);
       }
     } catch (e) {
       const changed = errText(e).includes("changed on disk");
       setError(changed ? t("The note changed meanwhile: look at the new changes first.") : errText(e));
     }
     setIndexToken((t) => t + 1);
-  }
-
-  async function openByName(id: Selection) {
-    const meta = lists[id.scope].find((n) => n.name === id.name);
-    if (meta) await open({ scope: id.scope, name: id.name }, meta.encrypted);
   }
 
   function flashLabel(btn: HTMLElement, text: string) {
@@ -1079,7 +1377,7 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
     const ref = target.closest<HTMLElement>("[data-note-ref]");
     if (ref) {
       e.preventDefault();
-      void followRef(ref.dataset.noteRef ?? "");
+      void followRef(ref.dataset.noteRef ?? "", e.metaKey || e.ctrlKey);
       return;
     }
     const codeBtn = target.closest<HTMLElement>("[data-code-action]");
@@ -1093,7 +1391,7 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
       e.preventDefault();
       const boxes = Array.from(previewRef.current?.querySelectorAll('input[type="checkbox"]') ?? []);
       const idx = boxes.indexOf(target);
-      if (idx >= 0) setContent((c) => toggleTask(c, idx));
+      if (idx >= 0) edit(toggleTask(contentRef.current, idx));
       return;
     }
     const link = target.closest("a");
@@ -1144,7 +1442,7 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
             <button
               key={`${n.scope}:${n.name}`}
               className={`notes-item${selected?.scope === n.scope && selected.name === n.name ? " active" : ""}`}
-              onClick={() => void openByName(n)}
+              {...opens({ scope: n.scope, name: n.name })}
               title={n.pending ? `${scopeLabel(n.scope)} · ${authorsLabel(n.pending) === "an agent" ? t("an agent") : authorsLabel(n.pending)}` : undefined}
             >
               <span className="notes-item-name">{n.name}</span>
@@ -1155,12 +1453,34 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
     );
   }
 
+  function renderFavorites() {
+    if (query.trim()) return null;
+    const notes = (["global", "workspace"] as NoteScope[]).flatMap((scope) =>
+      // One that is gone stays marked: it may be in another branch.
+      favorites.names[scope].flatMap((name) => {
+        const note = lists[scope].find((n) => n.name === name);
+        return note ? [{ scope, name, encrypted: note.encrypted }] : [];
+      }),
+    );
+    if (!notes.length) return null;
+    return (
+      <div className="notes-section">
+        <div className="notes-section-header">
+          <span className="notes-section-title">{t("Favorite notes")}</span>
+        </div>
+        {notes.map((n) => noteRow(n, 0, true))}
+      </div>
+    );
+  }
+
   function renderSection(scope: NoteScope, title: string) {
-    const notes = filterNotes(
+    const named = filterNotes(
       lists[scope],
       query,
       (n) => index.notes.find((x) => x.scope === scope && x.name === n.name)?.tags ?? [],
     );
+    const inText = lists[scope].filter((n) => hits.has(keyOf({ scope, name: n.name })) && !named.includes(n));
+    const notes = [...named, ...inText];
     return (
       <div className="notes-section">
         <div className="notes-section-header">
@@ -1176,12 +1496,13 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
         )}
         {notes.map((n) => {
           const active = selected?.scope === scope && selected.name === n.name;
+          const hit = hits.get(keyOf({ scope, name: n.name }));
           return (
             <button
               key={n.name}
               className={`notes-item${active ? " active" : ""}`}
-              onClick={() => void open({ scope, name: n.name }, n.encrypted)}
-              title={n.name}
+              {...opens({ scope, name: n.name }, hit && query.trim())}
+              title={`${n.name}\n${openHint}`}
             >
               <span className="notes-item-name">{n.name}</span>
               {inbox.some((x) => x.scope === scope && x.name === n.name) && (
@@ -1189,6 +1510,11 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
               )}
               {n.encrypted && <span className="notes-item-lock">{LOCK_ICON}</span>}
               <span className="notes-item-time">{ago(n.modified)}</span>
+              {hit?.snippet && (
+                <span className="notes-item-snippet">
+                  <Marked text={hit.snippet} query={query} />
+                </span>
+              )}
             </button>
           );
         })}
@@ -1236,8 +1562,8 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
         key={`${n.scope}:${n.name}`}
         className={`notes-item${active ? " active" : ""}`}
         style={depth ? { paddingLeft: 8 + depth * 14 } : undefined}
-        onClick={() => void open({ scope: n.scope, name: n.name }, n.encrypted)}
-        title={`${n.scope === "workspace" ? workspaceName || t("Workspace") : t("Global")} · ${n.name}`}
+        {...opens({ scope: n.scope, name: n.name })}
+        title={`${n.scope === "workspace" ? workspaceName || t("Workspace") : t("Global")} · ${n.name}\n${openHint}`}
       >
         <span className="notes-item-name">{n.name}</span>
         {showScope && n.scope === "workspace" && <span className="notes-item-scope">{workspaceName || t("workspace")}</span>}
@@ -1414,7 +1740,7 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
         <div className="notes-search">
           <input
             className="kube-input"
-            placeholder={sideMode === "tags" ? (tagFilter.length ? t("Filter these notes") : t("Find a tag")) : t("Search notes or #tag")}
+            placeholder={sideMode === "tags" ? (tagFilter.length ? t("Filter these notes") : t("Find a tag")) : t("Search names, text or #tag")}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
@@ -1425,6 +1751,7 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
           ) : (
             <>
               {renderInbox()}
+              {renderFavorites()}
               {renderSection("global", t("Global"))}
               {workspaceRoot && renderSection("workspace", workspaceName || t("Workspace"))}
             </>
@@ -1439,15 +1766,24 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
             cacheKey={workspaceRoot ?? "global"}
             current={selected}
             workspaceName={workspaceName}
-            onOpenNote={(scope, name, isEncrypted) => {
+            onOpenNote={(scope, name) => {
               setGraphOpen(false);
-              void open({ scope, name }, isEncrypted);
+              void open({ scope, name });
             }}
             onOpenTag={(tag) => {
               setGraphOpen(false);
               showTag(tag);
             }}
             onOpenFile={onOpenFile}
+          />
+        )}
+        {!graphOpen && tabs.tabs.length > 0 && (
+          <NoteTabsBar
+            tabs={tabs}
+            onStep={(delta) => void step(delta)}
+            onActivate={(id) => void go((t) => activateTab(t, id))}
+            onClose={(id) => void go((t) => closeTab(t, id))}
+            onNew={() => void newTab()}
           />
         )}
         {!graphOpen && !selected && (
@@ -1481,6 +1817,15 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
                 }}
                 spellCheck={false}
               />
+              <button
+                className={`notes-icon-btn notes-star${favorites.has(selected) ? " active" : ""}`}
+                onClick={() => favorites.toggle(selected)}
+                title={favorites.has(selected) ? t("Remove from favorites") : t("Add to favorites")}
+                aria-label={t("Favorite")}
+                aria-pressed={favorites.has(selected)}
+              >
+                {favorites.has(selected) ? "★" : "☆"}
+              </button>
               <span className={`notes-badge${encrypted ? " encrypted" : ""}`}>
                 {encrypted ? (
                   <>
@@ -1627,9 +1972,10 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
                     placeholder={t("# Title\n\nWrite markdown here…")}
                     spellCheck={false}
                     onChange={(e) => {
-                      setContent(e.target.value);
+                      edit(e.target.value, typedEdit(e));
                       updateCompletion(e.target);
                     }}
+                    onMouseDown={selectParagraph}
                     onKeyDown={onEditorKeyDown}
                     onPaste={onEditorPaste}
                     onKeyUp={(e) => {
@@ -1656,6 +2002,7 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
                     ref={previewRef}
                     className="notes-preview markdown-body"
                     onClick={onPreviewClick}
+                    onMouseDown={selectBlock}
                     onScroll={(e) => syncScroll(e.currentTarget, editorRef.current)}
                     dangerouslySetInnerHTML={{ __html: html }}
                   />
@@ -1670,7 +2017,7 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile }:
               name={selected.name}
               encrypted={encrypted}
               onFollow={(inner) => void followRef(inner)}
-              onOpen={(scope, name) => void openByName({ scope, name })}
+              onOpen={(scope, name) => void go((t) => visit(t, { scope, name }))}
               onRelations={setRelations}
             />
 

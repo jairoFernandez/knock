@@ -7,6 +7,8 @@ import { markdownToHtml } from "./notesMarkdown";
 import { noteNameFor, noteStats, uniqueName } from "./notesModel";
 import type { NoteMeta } from "./notesModel";
 import { NoteToolbar, actionEdit, applyEdit, type ToolbarAction } from "./NoteToolbar";
+import { historyInput, historyKey, isTextField, selectBlock, selectParagraph, showEdit, typedEdit, type HistoryStep } from "./textEditing";
+import { newHistory, recordEdit, redoEdit, undoEdit, type StepOptions } from "./textHistory";
 
 /** A markdown file outside the notes store, opened from the file manager. */
 export interface MarkdownFile {
@@ -36,6 +38,23 @@ export function MarkdownFileView({ file, onClose, onImported, confirm }: Props) 
   const [error, setError] = useState<string | null>(null);
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const editorRef = useRef<HTMLTextAreaElement | null>(null);
+  const history = useRef(newHistory());
+  const contentRef = useRef(content);
+  contentRef.current = content;
+
+  const edit = useCallback((next: string, opts?: StepOptions) => {
+    recordEdit(history.current, contentRef.current, next, opts);
+    contentRef.current = next;
+    setContent(next);
+  }, []);
+
+  const stepHistory = useCallback((which: HistoryStep) => {
+    const change = (which === "undo" ? undoEdit : redoEdit)(history.current, contentRef.current);
+    if (!change) return;
+    if (editorRef.current) showEdit(editorRef.current, change);
+    contentRef.current = change.value;
+    setContent(change.value);
+  }, []);
 
   useEffect(() => {
     setContent(file.content);
@@ -121,7 +140,11 @@ export function MarkdownFileView({ file, onClose, onImported, confirm }: Props) 
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
+      const step = historyKey(e);
+      if (step && (e.target === editorRef.current || !isTextField(e.target))) {
+        e.preventDefault();
+        stepHistory(step);
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
         void save();
       } else if (e.key === "Escape") {
@@ -129,14 +152,24 @@ export function MarkdownFileView({ file, onClose, onImported, confirm }: Props) 
         void close();
       }
     }
+    function onInput(e: InputEvent) {
+      const step = historyInput(e);
+      if (!step || e.target !== editorRef.current) return;
+      e.preventDefault();
+      stepHistory(step);
+    }
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [close, save]);
+    window.addEventListener("beforeinput", onInput);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("beforeinput", onInput);
+    };
+  }, [close, save, stepHistory]);
 
   function runAction(action: ToolbarAction) {
     const ta = editorRef.current;
     if (!ta) return;
-    applyEdit(ta, actionEdit(action, ta.value, ta.selectionStart, ta.selectionEnd), setContent);
+    applyEdit(ta, actionEdit(action, ta.value, ta.selectionStart, ta.selectionEnd), edit);
   }
 
   const state = busy === "saving"
@@ -202,12 +235,13 @@ export function MarkdownFileView({ file, onClose, onImported, confirm }: Props) 
               className="notes-editor"
               value={content}
               spellCheck={false}
-              onChange={(e) => setContent(e.target.value)}
+              onChange={(e) => edit(e.target.value, typedEdit(e))}
+              onMouseDown={selectParagraph}
             />
           </div>
         )}
         {layout !== "edit" && (
-          <div className="notes-preview markdown-body" dangerouslySetInnerHTML={{ __html: html }} />
+          <div className="notes-preview markdown-body" onMouseDown={selectBlock} dangerouslySetInnerHTML={{ __html: html }} />
         )}
       </div>
 

@@ -1201,6 +1201,17 @@ pub fn open_workspace(path: String) -> Result<WorkspaceInfo, String> {
     })
 }
 
+/// Requests and flows with the method, URL and name they declare.
+#[tauri::command]
+pub async fn workspace_catalog(root: String) -> Result<knock_core::catalog::Catalog, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let workspace = Workspace::load(PathBuf::from(root)).map_err(to_err)?;
+        Ok(knock_core::catalog::catalog(&workspace))
+    })
+    .await
+    .map_err(to_err)?
+}
+
 #[tauri::command]
 pub fn list_envs(root: String) -> Result<Vec<String>, String> {
     let env_dir = PathBuf::from(&root).join("environments");
