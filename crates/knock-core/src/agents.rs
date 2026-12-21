@@ -259,7 +259,6 @@ target column. Cards accept `[[Note]]` links, `#tags` and inline markdown.
   complex: a typo shows the user an error box instead of a drawing.
 "#;
 
-
 #[derive(Debug, Clone, Serialize)]
 pub struct AgentDocs {
     pub written: Vec<String>,
@@ -313,7 +312,10 @@ mod tests {
         std::fs::write(dir.join(SKILL_PATH), "mine").unwrap();
         let second = write_agent_docs(&dir, false).unwrap();
         assert_eq!(second.skipped.len(), 3);
-        assert_eq!(std::fs::read_to_string(dir.join(SKILL_PATH)).unwrap(), "mine");
+        assert_eq!(
+            std::fs::read_to_string(dir.join(SKILL_PATH)).unwrap(),
+            "mine"
+        );
 
         let forced = write_agent_docs(&dir, true).unwrap();
         assert!(forced.written.contains(&SKILL_PATH.to_string()));
