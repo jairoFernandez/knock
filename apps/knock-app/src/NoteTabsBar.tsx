@@ -20,7 +20,10 @@ const arrow = (d: string) => (
 
 export function NoteTabsBar({ tabs, onStep, onActivate, onClose, onNew }: Props) {
   const activeRef = useRef<HTMLDivElement>(null);
-  useEffect(() => activeRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" }), [tabs]);
+  useEffect(() => {
+    // Braces matter: Chromium's scrollIntoView returns a Promise, which React would take as a cleanup.
+    activeRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [tabs]);
 
   return (
     <div className="notes-tabs">
