@@ -274,9 +274,9 @@ enum ImportCmd {
 
 #[derive(Subcommand)]
 enum AgentsCmd {
-    /// Write AGENTS.md (and CLAUDE.md importing it) into the workspace
+    /// Write AGENTS.md, CLAUDE.md and the knock-notes skill into the workspace
     Init {
-        /// Overwrite an existing AGENTS.md
+        /// Overwrite an existing AGENTS.md and skill
         #[arg(long)]
         force: bool,
     },
@@ -967,7 +967,7 @@ fn agents_init(force: bool) -> Result<()> {
     for f in &docs.skipped {
         println!(
             "kept existing {f}{}",
-            if f == "AGENTS.md" {
+            if f == "AGENTS.md" || f.ends_with("SKILL.md") {
                 " (use --force to refresh)"
             } else {
                 ""

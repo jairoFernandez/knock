@@ -37,7 +37,11 @@ Secrets in notes show as [redacted:secret-N]; keep those placeholders in place w
 Notes are GitHub-flavored markdown and the user reads them rendered in the Knock app: use headings, tables, \
 - [ ] task lists and fenced code with a language where they help. They can show images: knock_notes_attach \
 copies an image file (a screenshot, a diagram you rendered) next to the notes and returns the ![alt](attachments/...) \
-line to put in the note; knock_notes_image shows you an image a note references.";
+line to put in the note; knock_notes_image shows you an image a note references. \
+Notes also draw diagrams and kanban boards from text, so prefer them to images of diagrams: a ```mermaid \
+block (flowchart/graph, sequenceDiagram, classDiagram, stateDiagram-v2, erDiagram, pie; other mermaid \
+types are not drawn), a ```uml block (PlantUML subset: sequence, class, state) or a ```kanban block \
+(`## Column` headings and `- card` items, `- [x]` for done). Keep them small and in plain text.";
 
 pub async fn serve(workspace: Option<PathBuf>) -> Result<()> {
     let server = Server {

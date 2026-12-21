@@ -55,6 +55,29 @@ not freeze the UI.
 audited, constant-time implementation, e.g. OpenSSL via Rust), or WebCrypto in
 the shipped webviews gains ML-KEM/ML-DSA.
 
+## 2026-12-21 — Diagrams and kanban boards in notes, drawn in-house
+
+**Decision.** Notes draw ```` ```mermaid ````, ```` ```uml ```` and ```` ```kanban ````
+blocks with our own code, no Mermaid/PlantUML/layout library
+(`apps/knock-app/src/diagrams.ts`, `diagramLayout.ts`, `diagramSeq.ts`,
+`kanban.ts`; styles in `noteBlocks.css`).
+
+- Mermaid subset: flowchart, sequence, class, state, ER, pie. `uml` takes the
+  PlantUML subset for sequence, class and state. Anything else shows an error
+  box with the source, so a note never breaks.
+- Output is one SVG using `dg-*` classes and `--dg-*` tokens (theme and HTML
+  export), text measured with a width table (no DOM, so it is unit-tested in
+  node). Flowchart, state, class and ER share one layered layout.
+- Kanban is plain text (`## Column`, `- card`); ◀ ▶ in the preview rewrite the
+  block (`moveKanbanCard`), finding it by a hash of its content.
+- Agents learn it from `AGENTS.md`, the MCP instructions and the
+  `knock-notes` skill that `knock agents init` writes to
+  `.claude/skills/knock-notes/SKILL.md`. Keep those three in step with what
+  the parsers accept.
+
+**Revisit if** users need mermaid types we skip (gantt, mindmap…) often enough
+to justify the code, or layouts of big graphs look poor.
+
 ## PQC security watch log
 
 <!-- One line per relevant item: date — source — what it affects — action taken. -->

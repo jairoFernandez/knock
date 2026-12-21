@@ -3,6 +3,7 @@ import DOMPurify from "dompurify";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ConfirmOptions } from "./ConfirmDialog";
 import { t, tn, useLanguage } from "./i18n";
+import { moveKanbanCard } from "./kanban";
 import { markdownToHtml } from "./notesMarkdown";
 import { noteNameFor, noteStats, uniqueName } from "./notesModel";
 import type { NoteMeta } from "./notesModel";
@@ -88,6 +89,18 @@ export function MarkdownFileView({ file, onClose, onImported, confirm }: Props) 
       setBusy(null);
     }
   }, [busy, content, dirty, file.path, modified]);
+
+  /** Kanban boards: ◀ ▶ on a card rewrite the board in the file. */
+  function onPreviewClick(e: React.MouseEvent<HTMLDivElement>) {
+    const target = e.target as HTMLElement;
+    const move = target.closest<HTMLElement>("[data-kanban-move]");
+    const board = move?.closest<HTMLElement>("[data-kanban]");
+    const card = move?.closest<HTMLElement>("[data-kb-card]");
+    if (!move || !board || !card) return;
+    e.preventDefault();
+    const step = move.dataset.kanbanMove === "1" ? 1 : -1;
+    edit(moveKanbanCard(content, board.dataset.kanban ?? "", Number(card.dataset.kbCol), Number(card.dataset.kbCard), step));
+  }
 
   async function reload() {
     try {
@@ -241,7 +254,12 @@ export function MarkdownFileView({ file, onClose, onImported, confirm }: Props) 
           </div>
         )}
         {layout !== "edit" && (
-          <div className="notes-preview markdown-body" onMouseDown={selectBlock} dangerouslySetInnerHTML={{ __html: html }} />
+          <div
+            className="notes-preview markdown-body"
+            onMouseDown={selectBlock}
+            onClick={onPreviewClick}
+            dangerouslySetInnerHTML={{ __html: html }}
+          />
         )}
       </div>
 

@@ -10,6 +10,8 @@ import hljs from "highlight.js/lib/common";
 import { Marked, type Tokens } from "marked";
 import { refLabel } from "./noteRefs.js";
 import { isAttachment } from "./notesFormat.js";
+import { DiagramError, renderDiagram } from "./diagrams.js";
+import { kanbanSignature, parseKanban } from "./kanban.js";
 
 const MASK = "••••••••";
 
@@ -62,9 +64,78 @@ export function highlightCode(code: string, lang: string): string {
   return escapeHtml(code);
 }
 
+const DIAGRAM_LANGS: Record<string, "mermaid" | "uml"> = { mermaid: "mermaid", uml: "uml", plantuml: "uml", puml: "uml" };
+
+/** Header with the language and the copy button, shared by the block kinds. */
+function blockHead(label: string): string {
+  return (
+    `<div class="note-code-head"><span class="note-code-lang">${escapeHtml(label)}</span>` +
+    '<button type="button" class="note-code-copy" data-code-action="copy">Copy</button></div>'
+  );
+}
+
+/** The source stays in the page (hidden) so Copy works the same as in code blocks. */
+function hiddenSource(text: string): string {
+  return `<pre hidden><code>${escapeHtml(text)}</code></pre>`;
+}
+
+function diagramBlock(text: string, lang: string, kind: "mermaid" | "uml"): string {
+  try {
+    const svg = renderDiagram(text, kind);
+    return (
+      `<div class="note-code note-diagram" data-diagram="${kind}">${blockHead(lang)}` +
+      `<div class="note-diagram-body">${svg}</div>${hiddenSource(text)}</div>\n`
+    );
+  } catch (e) {
+    const msg = e instanceof DiagramError ? e.message : "could not draw this diagram";
+    return (
+      `<div class="note-code note-diagram note-diagram-error">${blockHead(lang)}` +
+      `<div class="note-diagram-msg">${escapeHtml(msg)}</div>` +
+      `<pre><code class="hljs">${escapeHtml(text)}</code></pre></div>\n`
+    );
+  }
+}
+
+function kanbanBlock(text: string): string {
+  const columns = parseKanban(text);
+  const sig = kanbanSignature(text);
+  const board = columns
+    .map((col, ci) => {
+      const cards = col.cards
+        .map((card, ki) => {
+          const move = (step: -1 | 1, glyph: string, label: string) =>
+            ci + step < 0 || ci + step >= columns.length
+              ? ""
+              : `<button type="button" class="kb-move" data-kanban-move="${step}" title="${label}" aria-label="${label}">${glyph}</button>`;
+          const detail = card.detail.length
+            ? `<div class="kb-detail">${card.detail.map((d) => notesMarked.parseInline(d, { async: false }) as string).join("<br>")}</div>`
+            : "";
+          return (
+            `<div class="kb-card${card.done ? " done" : ""}" data-kb-col="${ci}" data-kb-card="${ki}">` +
+            `<div class="kb-text">${notesMarked.parseInline(card.text, { async: false }) as string}${detail}</div>` +
+            `<div class="kb-actions">${move(-1, "◀", "Move left")}${move(1, "▶", "Move right")}</div></div>`
+          );
+        })
+        .join("");
+      return (
+        `<div class="kb-col"><div class="kb-title"><span>${escapeHtml(col.title)}</span>` +
+        `<span class="kb-count">${col.cards.length}</span></div>${cards}</div>`
+      );
+    })
+    .join("");
+  return (
+    `<div class="note-code note-kanban" data-kanban="${sig}">${blockHead("kanban")}` +
+    `<div class="kb-board">${board || '<div class="note-diagram-msg">Empty board: add “## Column” and “- card” lines.</div>'}</div>` +
+    `${hiddenSource(text)}</div>\n`
+  );
+}
+
 function codeBlock({ text, lang }: Tokens.Code): string {
   const language = (lang ?? "").trim().split(/\s+/)[0].toLowerCase();
   if (language === "secret") return blockSecret(text);
+  if (language === "kanban") return kanbanBlock(text);
+  const diagram = DIAGRAM_LANGS[language];
+  if (diagram) return diagramBlock(text, language, diagram);
   const safeLang = language.replace(/[^\w+#-]/g, "");
   const label = safeLang ? `<span class="note-code-lang">${escapeHtml(safeLang)}</span>` : "<span></span>";
   return (

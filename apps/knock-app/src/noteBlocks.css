@@ -1,0 +1,129 @@
+/* Diagrams (```mermaid, ```uml) and kanban boards (```kanban) in notes.
+ * One set of tokens (--dg-*) so the app and the HTML export can theme them. */
+
+/* :where() keeps this at zero specificity, so the HTML export can override the tokens. */
+:where(.note-diagram, .note-kanban) {
+  --dg-bg: var(--panel);
+  --dg-node: var(--panel-3);
+  --dg-stroke: var(--accent);
+  --dg-text: var(--text);
+  --dg-dim: var(--text-dim);
+  --dg-line: var(--text-dim);
+  --dg-group: var(--overlay-1);
+  --dg-note: var(--accent-soft);
+  --dg-card: var(--panel-2);
+  --dg-border: var(--border-strong);
+  --dg-hover: var(--overlay-3);
+  --dg-ok: var(--ok);
+}
+
+/* ---------- diagrams ---------- */
+.note-diagram-body {
+  padding: 14px 12px;
+  text-align: center;
+  overflow-x: auto;
+}
+.note-diagram-body svg.dg {
+  max-width: 100%;
+  height: auto;
+  font: 13px ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+.dg .dg-text { fill: var(--dg-text); stroke: none; }
+.dg .dg-small { font-size: 12px; }
+.dg .dg-bold { font-weight: 600; }
+.dg .dg-title { font-weight: 600; font-size: 14px; }
+.dg .dg-dim { fill: var(--dg-dim); }
+.dg .dg-mono { font-family: ui-monospace, "JetBrains Mono", Menlo, monospace; font-size: 11.5px; }
+.dg .dg-node { fill: var(--dg-node); stroke: var(--dg-stroke); stroke-width: 1.4; }
+.dg .dg-solid { fill: var(--dg-line); stroke: var(--dg-line); }
+.dg .dg-note { fill: var(--dg-note); stroke: var(--dg-stroke); stroke-width: 1; }
+.dg .dg-group { fill: var(--dg-group); stroke: var(--dg-border); stroke-width: 1; stroke-dasharray: 4 3; }
+.dg .dg-edge { fill: none; stroke: var(--dg-line); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.dg .dg-edge.dotted { stroke-dasharray: 5 4; }
+.dg .dg-edge.thick { stroke-width: 3; }
+.dg .dg-life { stroke-opacity: 0.6; }
+.dg .dg-head { fill: var(--dg-line); stroke: var(--dg-line); stroke-width: 1.2; stroke-linejoin: round; }
+.dg .dg-head.hollow { fill: var(--dg-bg); }
+.dg .dg-label-bg { fill: var(--dg-bg); stroke: none; }
+.dg .dg-slice { stroke: var(--dg-bg); stroke-width: 2; }
+.dg .dg-slice-text { fill: #fff; font-size: 12px; font-weight: 600; stroke: none; paint-order: stroke; }
+
+.note-diagram-msg {
+  padding: 8px 12px;
+  color: var(--warn, #e0a04a);
+  font-size: 12px;
+}
+.note-diagram-error pre { border-top: 1px solid var(--border); }
+
+/* ---------- kanban ---------- */
+.kb-board {
+  display: flex;
+  gap: 10px;
+  padding: 10px;
+  overflow-x: auto;
+  align-items: flex-start;
+}
+.kb-col {
+  flex: 1 1 0;
+  min-width: 170px;
+  background: var(--dg-group);
+  border: 1px solid var(--dg-border);
+  border-radius: 8px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.kb-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 600;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--dg-dim);
+  padding: 0 2px 2px;
+}
+.kb-count {
+  font-weight: 500;
+  font-size: 11px;
+  padding: 0 6px;
+  border-radius: 9px;
+  background: var(--dg-hover);
+}
+.kb-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  background: var(--dg-card);
+  border: 1px solid var(--dg-border);
+  border-radius: 6px;
+  padding: 6px 8px;
+  color: var(--dg-text);
+  line-height: 1.4;
+}
+.kb-card.done { border-left: 3px solid var(--dg-ok); }
+.kb-card.done .kb-text { color: var(--dg-dim); text-decoration: line-through; text-decoration-color: var(--dg-line); }
+.kb-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.kb-detail { margin-top: 3px; font-size: 11.5px; color: var(--dg-dim); text-decoration: none; }
+.kb-actions { display: flex; gap: 2px; opacity: 0; transition: opacity 0.12s; }
+.kb-card:hover .kb-actions,
+.kb-card:focus-within .kb-actions { opacity: 1; }
+.kb-move {
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--dg-dim);
+  font-size: 10px;
+  line-height: 1;
+  padding: 3px 5px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.kb-move:hover { background: var(--dg-hover); color: var(--dg-text); }
+
+/* previews (hover cards) and read-only places do not take actions */
+.note-peek-text :is(.kb-move) { display: none; }
+
+/* the source kept for Copy never shows */
+.note-code pre[hidden] { display: none !important; }

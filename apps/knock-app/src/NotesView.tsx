@@ -22,6 +22,7 @@ import {
   type TagNode,
 } from "./notesModel";
 import { markdownToHtml, type ImageResolver } from "./notesMarkdown";
+import { moveKanbanCard } from "./kanban";
 import { IMAGE_EXTENSIONS, IMAGE_TYPES, attachmentsIn, imageMarkdown, imageType, insertBlock, tableKey } from "./notesFormat";
 import { IS_MAC, NoteToolbar, actionEdit, applyEdit, type ToolbarAction } from "./NoteToolbar";
 import { NoteTabsBar } from "./NoteTabsBar";
@@ -1423,6 +1424,17 @@ export function NotesView({ workspaceRoot, workspaceName, confirm, onOpenFile, r
       e.preventDefault();
       const code = codeBtn.closest(".note-code")?.querySelector("pre code")?.textContent ?? "";
       void copyText(codeBtn, code.replace(/\n$/, ""));
+      return;
+    }
+    const kbMove = target.closest<HTMLElement>("[data-kanban-move]");
+    if (kbMove) {
+      e.preventDefault();
+      const board = kbMove.closest<HTMLElement>("[data-kanban]");
+      const card = kbMove.closest<HTMLElement>("[data-kb-card]");
+      if (board && card) {
+        const step = kbMove.dataset.kanbanMove === "1" ? 1 : -1;
+        edit(moveKanbanCard(contentRef.current, board.dataset.kanban ?? "", Number(card.dataset.kbCol), Number(card.dataset.kbCard), step));
+      }
       return;
     }
     if (target instanceof HTMLInputElement && target.type === "checkbox") {

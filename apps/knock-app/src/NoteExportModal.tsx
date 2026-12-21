@@ -6,6 +6,7 @@ import { escapeHtml, type ImageResolver } from "./notesMarkdown";
 import { attachmentsIn, imageType } from "./notesFormat";
 import type { NoteScope } from "./notesModel";
 import { maskSecrets } from "./noteRefs";
+import blockCss from "./noteBlocks.css?inline";
 
 interface OpenNote {
   scope: NoteScope;
@@ -46,7 +47,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 
 function htmlDocument(title: string, body: string, lang: string): string {
   // Buttons only work inside the app.
-  const clean = body.replace(/<button\b[^>]*class="note-(?:secret-btn|code-copy)"[^>]*>[\s\S]*?<\/button>/g, "");
+  const clean = body.replace(/<button\b[^>]*class="(?:note-secret-btn|note-code-copy|kb-move)"[^>]*>[\s\S]*?<\/button>/g, "");
   return `<!doctype html>
 <html lang="${lang}">
 <head>
@@ -69,8 +70,13 @@ function htmlDocument(title: string, body: string, lang: string): string {
   img { max-width: 100%; }
   .note-secret-mask { display: none; }
   .note-secret-value { background: var(--soft); border-radius: 4px; padding: 0 0.3em; }
+  .note-diagram, .note-kanban { --dg-bg: var(--bg); --dg-node: var(--soft); --dg-stroke: var(--accent); --dg-text: var(--fg); --dg-dim: var(--dim); --dg-line: var(--dim); --dg-group: var(--soft); --dg-note: var(--soft); --dg-card: var(--bg); --dg-border: var(--border); --dg-hover: var(--border); --dg-ok: #2e9d4f; }
+  .note-code { border: 1px solid var(--border); border-radius: 6px; margin: 0 0 1em; overflow: hidden; }
+  .note-code-head { padding: 3px 10px; font-size: 11px; color: var(--dim); border-bottom: 1px solid var(--border); }
+  .note-diagram-body { text-align: center; overflow-x: auto; padding: 12px; }
   .note-ref { color: var(--accent); text-decoration: none; border-bottom: 1px dotted var(--accent); }
   @media print { body { padding: 0; } }
+${blockCss}
 </style>
 </head>
 <body>

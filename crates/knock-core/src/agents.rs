@@ -107,6 +107,26 @@ The user reads notes rendered in the Knock app, as GitHub-flavored markdown:
 headings, tables, `- [ ]` task lists, fenced code with a language and `#tags`
 all display properly, so use them where they help.
 
+Notes can draw diagrams and show kanban boards from plain text, so write the
+text instead of attaching an image. Knock draws them itself (no external tool):
+
+- ```` ```mermaid ````: `graph`/`flowchart` (`TD`, `LR`; shapes `[ ]` `( )` `{ }`
+  `(( ))` `[( )]` `[[ ]]`; arrows `-->` `---` `-.->` `==>` with `|label|`;
+  `subgraph … end`; `classDef`/`class`/`style`), `sequenceDiagram`
+  (`participant`/`actor`, `->>` `-->>` `-x` `-)`, `activate`, `+`/`-`, `Note over
+  A,B:`, `loop`/`alt`/`else`/`opt`/`par`/`critical`/`break … end`, `autonumber`),
+  `classDiagram`, `stateDiagram-v2`, `erDiagram` and `pie`. Other types (gantt,
+  journey, gitGraph, mindmap…) are not drawn: the user would see the source
+  with an error, so do not use them.
+- ```` ```uml ```` (or `plantuml`): the PlantUML subset for sequence, class and
+  state diagrams (`@startuml`/`@enduml` optional). Prefer mermaid when both work.
+- ```` ```kanban ````: one `## Column` per column and one `- card` per card
+  (`- [x]` marks it done; indented lines under a card are its detail). The user
+  moves cards between columns in the preview, which rewrites the block.
+
+Keep diagrams small (one idea each, a dozen nodes), label edges, and put plain
+text in labels (`<br>` is the only HTML). Name and link the note as usual.
+
 Notes can show images. `knock_notes_attach` (or `knock note attach <file>`)
 copies a screenshot or a diagram you rendered next to the notes of a scope and
 returns the line to put in a note of that scope: `![alt](attachments/<file>)`;
@@ -123,14 +143,132 @@ excerpt, which is usually enough to fix the problem without asking the user.
 
 pub const CLAUDE_MD: &str = "@AGENTS.md\n";
 
+pub const SKILL_PATH: &str = ".claude/skills/knock-notes/SKILL.md";
+
+pub const SKILL_MD: &str = r#"---
+name: knock-notes
+description: Write notes for the user's Knock app, including diagrams (mermaid, uml) and kanban boards. Use when saving, drafting or improving a note, or when a flow, architecture, schema, state machine or task list is clearer as a diagram or a board.
+---
+
+# Knock notes with diagrams and boards
+
+Notes are markdown that the Knock app renders. Besides GitHub-flavored markdown
+it draws three kinds of fenced blocks itself, from text. Use the `knock` MCP
+tools (`knock_notes_write`, `knock_notes_append`, `knock_remember`) or
+`knock note write|append`; never edit `.knock/notes` directly.
+
+## When to draw
+
+- Steps or decisions → flowchart. Calls between services or people → sequence.
+- Types and relations → class diagram. Lifecycles → state diagram.
+- Tables and keys → ER diagram. Shares of a whole → pie.
+- Work to track → kanban board. Do not draw what a sentence says better.
+
+## Mermaid (```` ```mermaid ````)
+
+```mermaid
+flowchart LR
+  A[Request] --> B{Valid?}
+  B -->|yes| C[(Save)]
+  B -->|no| D[Reject]
+```
+
+```mermaid
+sequenceDiagram
+  participant W as Web
+  participant A as API
+  W->>+A: POST /login
+  A-->>-W: 200 token
+  Note over W,A: token expires in 1h
+```
+
+```mermaid
+classDiagram
+  class Animal {
+    <<abstract>>
+    +String name
+    +eat() void
+  }
+  Animal <|-- Duck
+  Duck "1" *-- "many" Egg
+```
+
+```mermaid
+stateDiagram-v2
+  [*] --> Idle
+  Idle --> Running : start
+  Running --> [*] : done
+```
+
+```mermaid
+erDiagram
+  CUSTOMER ||--o{ ORDER : places
+  CUSTOMER {
+    string name PK
+  }
+```
+
+```mermaid
+pie title Traffic
+  "Web" : 70
+  "API" : 30
+```
+
+Supported: `graph`/`flowchart` (TD, LR, BT, RL; shapes `[ ]` `( )` `([ ])` `[[ ]]`
+`[( )]` `(( ))` `{ }` `{{ }}` `>]`; `-->` `---` `-.->` `==>` `--x` `--o`, labels
+`|text|` or `-- text -->`; `A & B --> C`; `subgraph id [Title] … end`;
+`classDef`, `class`, `style`), `sequenceDiagram`, `classDiagram`,
+`stateDiagram-v2`, `erDiagram`, `pie`. Not supported, shown as an error with the
+source: gantt, journey, gitGraph, mindmap, timeline, quadrant, C4, sankey and
+the rest. No click handlers, no `%%{init}%%` theming, no markdown in labels.
+
+## UML (```` ```uml ````)
+
+PlantUML subset: sequence (`participant`, `actor`, `A -> B : msg`, `A --> B`,
+`note left of A : x`, `alt/else/end`, `loop`), class (`class`, `interface`,
+`enum`, `abstract class`, members with `+ - #`, `<|--`, `<|..`, `*--`, `o--`,
+`-->`, `..>`) and state (`[*] --> A`, `state X { … }`). Other PlantUML diagram
+types are not drawn. If mermaid can say it, use mermaid.
+
+## Kanban (```` ```kanban ````)
+
+```kanban
+## To do
+- Write the spec
+  - needs review by Ana
+- [ ] Draft the API
+## Doing
+- Build the importer
+## Done
+- [x] Pick the stack
+```
+
+A column is a `##` heading (or `Name:`), a card is a list item, `- [x]` marks it
+done, and indented lines under a card are its detail. Keep column names stable:
+the user moves cards with ◀ ▶ in the preview, which edits this text. To move a
+card yourself, cut its line (and its indented lines) and paste it under the
+target column. Cards accept `[[Note]]` links, `#tags` and inline markdown.
+
+## Rules
+
+- Text only: no images of diagrams, no HTML besides `<br>` in labels.
+- Keep each diagram to one idea (about a dozen nodes); split big ones.
+- Secrets never go in diagrams or cards; `||value||` still works but diagrams
+  show their text as written.
+- After writing, read the note back (`knock_notes_read`) if the diagram is
+  complex: a typo shows the user an error box instead of a drawing.
+"#;
+
+
 #[derive(Debug, Clone, Serialize)]
 pub struct AgentDocs {
     pub written: Vec<String>,
     pub skipped: Vec<String>,
 }
 
-/// Writes AGENTS.md (and a CLAUDE.md that imports it) unless they already
-/// exist. `force` refreshes AGENTS.md only; a user's CLAUDE.md is never touched.
+/// Writes AGENTS.md (and a CLAUDE.md that imports it) and the `knock-notes`
+/// skill unless they already exist. `force` refreshes AGENTS.md and the skill;
+/// a user's CLAUDE.md is never touched.
 pub fn write_agent_docs(root: &Path, force: bool) -> std::io::Result<AgentDocs> {
     let mut docs = AgentDocs {
         written: Vec::new(),
@@ -139,14 +277,47 @@ pub fn write_agent_docs(root: &Path, force: bool) -> std::io::Result<AgentDocs> 
     for (name, content, overwritable) in [
         ("AGENTS.md", AGENTS_MD, force),
         ("CLAUDE.md", CLAUDE_MD, false),
+        (SKILL_PATH, SKILL_MD, force),
     ] {
         let path = root.join(name);
         if path.exists() && !overwritable {
             docs.skipped.push(name.to_string());
             continue;
         }
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
         std::fs::write(&path, content)?;
         docs.written.push(name.to_string());
     }
     Ok(docs)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn writes_docs_and_skill_and_keeps_existing_ones() {
+        let dir = std::env::temp_dir().join(format!("knock-agents-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let first = write_agent_docs(&dir, false).unwrap();
+        assert_eq!(first.written, vec!["AGENTS.md", "CLAUDE.md", SKILL_PATH]);
+        let skill = std::fs::read_to_string(dir.join(SKILL_PATH)).unwrap();
+        assert!(skill.starts_with("---\nname: knock-notes\n"));
+        assert!(skill.contains("```kanban") && skill.contains("```mermaid"));
+        assert!(AGENTS_MD.contains("```` ```kanban ````"));
+
+        std::fs::write(dir.join(SKILL_PATH), "mine").unwrap();
+        let second = write_agent_docs(&dir, false).unwrap();
+        assert_eq!(second.skipped.len(), 3);
+        assert_eq!(std::fs::read_to_string(dir.join(SKILL_PATH)).unwrap(), "mine");
+
+        let forced = write_agent_docs(&dir, true).unwrap();
+        assert!(forced.written.contains(&SKILL_PATH.to_string()));
+        assert_eq!(forced.skipped, vec!["CLAUDE.md"]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
