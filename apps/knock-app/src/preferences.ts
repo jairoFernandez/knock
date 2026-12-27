@@ -7,6 +7,7 @@ import { useSyncExternalStore } from "react";
 export type ThemeMode = "system" | "dark" | "light";
 export type ThemeBase = "dark" | "light";
 export type LanguagePref = "system" | "en" | "es";
+export type ContentWidth = "narrow" | "wide";
 
 export interface Preferences {
   mode: ThemeMode;
@@ -15,6 +16,8 @@ export interface Preferences {
   /** Overrides the theme's accent; null keeps the theme's own. */
   accent: string | null;
   language: LanguagePref;
+  /** Max width of inner content (notes, dashboard...): narrow is the default. */
+  contentWidth: ContentWidth;
 }
 
 export interface ThemeDef {
@@ -201,6 +204,7 @@ const DEFAULTS: Preferences = {
   lightTheme: "light",
   accent: null,
   language: "system",
+  contentWidth: "narrow",
 };
 
 function load(): Preferences {
@@ -214,6 +218,7 @@ function load(): Preferences {
       lightTheme: THEMES.some((t) => t.id === p.lightTheme && t.base === "light") ? p.lightTheme! : DEFAULTS.lightTheme,
       accent: typeof p.accent === "string" && /^#[0-9a-f]{6}$/i.test(p.accent) ? p.accent : null,
       language: p.language === "en" || p.language === "es" ? p.language : "system",
+      contentWidth: p.contentWidth === "wide" ? "wide" : "narrow",
     };
   } catch {
     return DEFAULTS;
@@ -311,6 +316,7 @@ export function applyPreferences() {
   for (const [k, v] of Object.entries(resolvedTokens())) root.style.setProperty(k, v);
   root.dataset.theme = theme.base;
   root.dataset.themeId = theme.id;
+  root.dataset.contentWidth = current.contentWidth;
   root.style.colorScheme = theme.base;
 }
 
