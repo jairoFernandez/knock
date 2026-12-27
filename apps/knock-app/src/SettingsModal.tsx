@@ -136,6 +136,21 @@ export function SettingsModal({ onClose }: Props) {
           </div>
         </div>
 
+        <div className="settings-section">
+          <div className="settings-label">{t("Content width")}</div>
+          <div className="notes-segmented">
+            {(["narrow", "wide"] as const).map((w) => (
+              <button
+                key={w}
+                className={prefs.contentWidth === w ? "active" : ""}
+                onClick={() => setPreferences({ contentWidth: w })}
+              >
+                {t(w === "narrow" ? "Narrow" : "Wide")}
+              </button>
+            ))}
+          </div>
+        </div>
+
         <div className="row right">
           <button className="primary" onClick={onClose}>
             {t("Done")}
