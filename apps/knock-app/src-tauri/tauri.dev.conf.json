@@ -1,0 +1,18 @@
+{
+  "productName": "Knock Dev",
+  "identifier": "dev.knock.app.dev",
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Knock Dev",
+        "width": 1200,
+        "height": 800,
+        "minWidth": 800,
+        "minHeight": 500,
+        "decorations": false,
+        "transparent": false
+      }
+    ]
+  }
+}
