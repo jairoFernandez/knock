@@ -134,7 +134,8 @@ pub fn start_update_watcher(app: AppHandle) {
             match status_now(true).await {
                 Ok(status) => {
                     // Release out but installers still uploading: look again soon.
-                    let pending = updates::is_newer(&status.current, &status.latest) && !status.newer;
+                    let pending =
+                        updates::is_newer(&status.current, &status.latest) && !status.newer;
                     wait = if pending {
                         Duration::from_secs(RETRY_SECS).min(poll_interval())
                     } else {
