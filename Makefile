@@ -49,8 +49,8 @@ help:
 install-deps: ## Install JS deps for Tauri app
 	cd $(APP_DIR) && pnpm install --frozen-lockfile
 
-dev: ## Run Tauri app in dev mode
-	cd $(APP_DIR) && pnpm tauri dev
+dev: ## Run Tauri app in dev mode (own identity: "Knock Dev", separate from /Applications)
+	cd $(APP_DIR) && pnpm tauri dev --config src-tauri/tauri.dev.conf.json
 
 build: build-cli build-app ## Build CLI + Tauri bundles (host)
 
