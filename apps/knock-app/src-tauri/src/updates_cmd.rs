@@ -69,15 +69,23 @@ pub async fn check_update(refresh: bool) -> Result<UpdateStatus, String> {
 
 async fn status_now(refresh: bool) -> anyhow::Result<UpdateStatus> {
     let repo = repo();
-    let release = if refresh {
+    let mut release = if refresh {
         let r = updates::fetch_latest(&repo).await?;
         let _ = updates::save_cache(&r);
         r
     } else {
         updates::fetch_latest_cached(&repo, false).await?
     };
+    // A cached release may predate its uploads; look again before judging.
+    if !refresh && !app_asset_ready(&release) {
+        release = updates::fetch_latest(&repo).await?;
+        let _ = updates::save_cache(&release);
+    }
     let current = current_version();
-    let newer = updates::is_newer(&current, &release.version);
+    // The release is published before CI uploads its installers. Announcing it
+    // then makes the download fail with "no matching asset", so it only counts
+    // as an update once this machine's installer exists.
+    let newer = updates::is_newer(&current, &release.version) && app_asset_ready(&release);
     Ok(UpdateStatus {
         current,
         latest: release.version.clone(),
@@ -86,6 +94,16 @@ async fn status_now(refresh: bool) -> anyhow::Result<UpdateStatus> {
         published_at: release.published_at,
         body: release.body,
     })
+}
+
+/// Whether the release already carries an app installer this host can use.
+fn app_asset_ready(release: &updates::ReleaseInfo) -> bool {
+    let Ok(host) = updates::detect_host() else {
+        return false;
+    };
+    ["appimage", "deb", "rpm"]
+        .iter()
+        .any(|fmt| updates::pick_asset(release, updates::Kind::App, host, fmt).is_ok())
 }
 
 fn poll_interval() -> Duration {
@@ -106,7 +124,7 @@ pub fn start_update_watcher(app: AppHandle) {
         // The UI checks once itself when it mounts; start counting from there.
         let mut last_check = SystemTime::now();
         let mut wait = poll_interval();
-        let mut last_seen: Option<String> = None;
+        let mut last_seen: Option<(String, bool)> = None;
         loop {
             tokio::time::sleep(TICK).await;
             if last_check.elapsed().unwrap_or(Duration::ZERO) < wait {
@@ -115,9 +133,16 @@ pub fn start_update_watcher(app: AppHandle) {
             last_check = SystemTime::now();
             match status_now(true).await {
                 Ok(status) => {
-                    wait = poll_interval();
-                    if last_seen.as_deref() != Some(status.latest.as_str()) {
-                        last_seen = Some(status.latest.clone());
+                    // Release out but installers still uploading: look again soon.
+                    let pending = updates::is_newer(&status.current, &status.latest) && !status.newer;
+                    wait = if pending {
+                        Duration::from_secs(RETRY_SECS).min(poll_interval())
+                    } else {
+                        poll_interval()
+                    };
+                    let key = (status.latest.clone(), status.newer);
+                    if last_seen.as_ref() != Some(&key) {
+                        last_seen = Some(key);
                         let _ = app.emit(STATUS_EVENT, &status);
                     }
                 }
@@ -728,4 +753,55 @@ fn launch_in_terminal(cmd: &str) -> Result<(), String> {
         .spawn()
         .map(|_| ())
         .map_err(err_to_string)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn release(names: &[&str]) -> updates::ReleaseInfo {
+        updates::ReleaseInfo {
+            tag: "v9.9.9".into(),
+            version: "9.9.9".into(),
+            body: String::new(),
+            assets: names
+                .iter()
+                .map(|n| updates::AssetRef {
+                    name: (*n).into(),
+                    url: format!("https://example.test/{n}"),
+                    size: 1,
+                })
+                .collect(),
+            published_at: None,
+        }
+    }
+
+    /// Installer name for the host running the test.
+    fn host_installer() -> &'static str {
+        match std::env::consts::OS {
+            "macos" if std::env::consts::ARCH == "aarch64" => "Knock_9.9.9_aarch64.dmg",
+            "macos" => "Knock_9.9.9_x64.dmg",
+            "linux" => "Knock_9.9.9_amd64.AppImage",
+            _ => "Knock_9.9.9_x64.msi",
+        }
+    }
+
+    #[test]
+    fn release_without_assets_is_not_ready() {
+        assert!(!app_asset_ready(&release(&[])));
+    }
+
+    #[test]
+    fn release_with_only_checksums_or_cli_is_not_ready() {
+        let r = release(&[
+            "knock-9.9.9-linux-x86_64.tar.gz",
+            "Knock_9.9.9_amd64.AppImage.sha256",
+        ]);
+        assert!(!app_asset_ready(&r));
+    }
+
+    #[test]
+    fn release_with_host_installer_is_ready() {
+        assert!(app_asset_ready(&release(&[host_installer()])));
+    }
 }
